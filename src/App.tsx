@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { MAX_HISTORY_SAMPLES, useAudioMeter } from './hooks/useAudioMeter'
+import { useReverb } from './hooks/useReverb'
 import { useLocalStorage } from './hooks/useLocalStorage'
 import { useWakeLock } from './hooks/useWakeLock'
 import type { Tab } from './types'
@@ -11,6 +12,7 @@ import { Spectrum } from './components/Spectrum'
 import { HistoryGraph } from './components/HistoryGraph'
 import { StatsBar } from './components/StatsBar'
 import { Dosimeter } from './components/Dosimeter'
+import { Reverb } from './components/Reverb'
 import { SettingsPanel } from './components/SettingsPanel'
 import { ReferenceLevels } from './components/ReferenceLevels'
 import { Icon } from './components/Icon'
@@ -46,7 +48,9 @@ export default function App() {
     start,
     stop,
     reset,
+    getSource,
   } = meter
+  const reverb = useReverb({ isListening, start, getSource })
   const wakeLock = useWakeLock(isListening)
 
   const [sessions, setSessions] = useState<SessionSummary[]>([])
@@ -273,6 +277,12 @@ export default function App() {
         {tab === 'dosimeter' && (
           <div className="fade-in">
             <Dosimeter stats={stats} elapsedMs={elapsedMs} isListening={isListening} />
+          </div>
+        )}
+
+        {tab === 'reverb' && (
+          <div className="fade-in">
+            <Reverb reverb={reverb} />
           </div>
         )}
 

@@ -61,6 +61,7 @@ const leq = (energy: number, seconds: number) =>
 interface AudioGraph {
   stream: MediaStream
   ctx: AudioContext
+  source: AudioNode
   level: AnalyserNode
   spectrum: AnalyserNode
   startedAt: number
@@ -278,7 +279,7 @@ export function useAudioMeter(settings: MeterSettings) {
         if (audioCtx.state === 'suspended' && !document.hidden) audioCtx.resume().catch(() => {})
       }
 
-      graphRef.current = { stream, ctx: audioCtx, level, spectrum, startedAt: performance.now() }
+      graphRef.current = { stream, ctx: audioCtx, source, level, spectrum, startedAt: performance.now() }
       startingRef.current = false
       displayWeightingRef.current.reset()
       doseWeightingRef.current.reset()
@@ -308,6 +309,9 @@ export function useAudioMeter(settings: MeterSettings) {
     setElapsedMs(0)
   }, [])
 
+  /** The live microphone signal, or null when stopped. */
+  const getSource = useCallback(() => graphRef.current?.source ?? null, [])
+
   useEffect(() => {
     const onVisible = () => {
       const ctx = graphRef.current?.ctx
@@ -335,5 +339,6 @@ export function useAudioMeter(settings: MeterSettings) {
     start,
     stop,
     reset,
+    getSource,
   }
 }
