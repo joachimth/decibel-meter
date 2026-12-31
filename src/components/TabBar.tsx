@@ -17,7 +17,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 export function TabBar({ active, onChange, isListening }: TabBarProps) {
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 flex items-center justify-around bg-meter-bg/95 backdrop-blur-md border-t border-meter-border z-50"
+      className="flex flex-shrink-0 items-center justify-around border-t border-meter-border"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       {TABS.map((tab) => {
@@ -26,7 +26,7 @@ export function TabBar({ active, onChange, isListening }: TabBarProps) {
           <button
             key={tab.id}
             onClick={() => onChange(tab.id)}
-            className={`flex flex-col items-center justify-center py-2 px-1 flex-1 transition-colors min-h-[44px] ${
+            className={`flex flex-col items-center justify-center py-2 px-0.5 flex-1 min-w-0 transition-colors min-h-[44px] short:flex-row short:gap-2 short:py-0 ${
               isActive ? 'text-meter-glow' : 'text-slate-500'
             }`}
           >
@@ -36,7 +36,7 @@ export function TabBar({ active, onChange, isListening }: TabBarProps) {
             >
               {tab.icon}
             </span>
-            <span className="text-[9px] font-mono mt-0.5 uppercase tracking-wide">{tab.label}</span>
+            <span className="text-[10px] font-mono mt-0.5 uppercase tracking-wide short:mt-0">{tab.label}</span>
           </button>
         )
       })}

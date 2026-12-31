@@ -69,7 +69,7 @@ export function Gauge({ db, peak, settings, isListening }: GaugeProps) {
 
   return (
     <div className="relative flex flex-col items-center justify-center w-full">
-      <svg viewBox="0 0 300 280" className="w-full max-w-[340px]" style={{ maxHeight: '300px' }}>
+      <svg viewBox="10 8 280 240" className="w-full max-w-[340px] max-h-[300px] short:max-h-[calc(100dvh-9rem)]">
         {/* Background arc segments */}
         {zones.map((zone, i) => (
           <path

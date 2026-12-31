@@ -101,20 +101,20 @@ export default function App() {
 
   if (!isStarted && !isListening) {
     return (
-      <div className="min-h-[100dvh] bg-meter-bg">
+      <div className="h-[100dvh] overflow-y-auto no-scrollbar bg-meter-bg">
         <StartScreen onStart={handleStart} error={error} />
       </div>
     )
   }
 
   return (
-    <div className="min-h-[100dvh] bg-meter-bg flex flex-col">
+    <div className="h-[100dvh] overflow-hidden bg-meter-bg flex flex-col">
       {/* Top bar */}
       <header
-        className="flex items-center justify-between px-4 py-3 border-b border-meter-border sticky top-0 bg-meter-bg/95 backdrop-blur-md z-40"
-        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+        className="flex flex-shrink-0 items-center justify-between gap-2 px-4 pb-1.5 border-b border-meter-border"
+        style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 whitespace-nowrap">
           <div
             className={`w-2.5 h-2.5 rounded-full ${isListening ? 'rec-pulse' : ''}`}
             style={{ backgroundColor: isListening ? headerColor : '#475569' }}
@@ -122,21 +122,21 @@ export default function App() {
           <span className="text-sm font-mono text-slate-300">
             {isListening ? 'REC' : 'STOPPED'}
           </span>
-          <span className="text-xs font-mono text-slate-600 ml-1">{formatElapsed(elapsedMs)}</span>
+          <span className="text-xs font-mono tabular text-slate-500">{formatElapsed(elapsedMs)}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {history.length > 0 && (
             <>
               <button
                 onClick={handleExportCsv}
-                className="px-2.5 py-1.5 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                className="max-[359px]:hidden min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
               >
                 CSV
               </button>
               <button
                 onClick={handleExportJson}
-                className="px-2.5 py-1.5 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                className="max-[359px]:hidden min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
               >
                 JSON
               </button>
@@ -144,7 +144,7 @@ export default function App() {
           )}
           <button
             onClick={isListening ? handleStop : handleStart}
-            className={`px-3 py-1.5 rounded-md text-[11px] font-mono font-bold transition-colors ${
+            className={`min-h-[44px] px-3 rounded-md whitespace-nowrap text-[11px] font-mono font-bold transition-colors ${
               isListening
                 ? 'bg-red-500/20 text-red-400 border border-red-500/30'
                 : 'bg-meter-glow/20 text-meter-glow border border-meter-glow/30'
@@ -154,7 +154,8 @@ export default function App() {
           </button>
           <button
             onClick={handleReset}
-            className="px-2.5 py-1.5 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-amber-400 hover:border-amber-400/30 transition-colors"
+            aria-label="Reset measurement"
+            className="min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-amber-400 hover:border-amber-400/30 transition-colors"
           >
             ⟲
           </button>
@@ -162,17 +163,22 @@ export default function App() {
       </header>
 
       {/* Content */}
-      <main className="flex-1 overflow-y-auto px-4 py-3 pb-20 no-scrollbar" style={{ paddingBottom: '80px' }}>
+      {/* Keyed by tab so each tab opens scrolled to the top */}
+      <main key={tab} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 no-scrollbar">
         {tab === 'meter' && (
-          <div className="flex flex-col gap-3 fade-in">
-            <Gauge db={currentDb} peak={stats.peak} settings={settings} isListening={isListening} />
-            <StatsBar stats={stats} isListening={isListening} />
-            <ReferenceLevels currentDb={currentDb} isListening={isListening} />
+          <div className="flex flex-col gap-3 w-full max-w-md mx-auto fade-in short:grid short:grid-cols-2 short:items-start short:gap-4 short:max-w-none">
+            <div className="short:sticky short:top-0">
+              <Gauge db={currentDb} peak={stats.peak} settings={settings} isListening={isListening} />
+            </div>
+            <div className="flex flex-col gap-3 min-w-0">
+              <StatsBar stats={stats} isListening={isListening} />
+              <ReferenceLevels currentDb={currentDb} isListening={isListening} />
+            </div>
           </div>
         )}
 
         {tab === 'spectrum' && (
-          <div className="flex flex-col fade-in h-[calc(100dvh-180px)]">
+          <div className="flex flex-col fade-in h-full min-h-[200px]">
             <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">
               Frequency Spectrum · {settings.weighting}-weighted
             </div>
@@ -185,7 +191,7 @@ export default function App() {
                 isListening={isListening}
               />
             </div>
-            <div className="text-[10px]  text-slate-600 mt-2 text-center font-mono">
+            <div className="text-[10px] text-slate-500 mt-2 text-center font-mono short:hidden">
               Logarithmic frequency scale · 48 bands · {settings.dynamicRange}dB dynamic range
             </div>
           </div>
@@ -198,7 +204,7 @@ export default function App() {
         )}
 
         {tab === 'history' && (
-          <div className="flex flex-col fade-in h-[calc(100dvh-180px)]">
+          <div className="flex flex-col fade-in h-full min-h-[200px]">
             <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">
               Level History · {formatElapsed(elapsedMs)}
             </div>
@@ -210,7 +216,7 @@ export default function App() {
                 maxDisplay={settings.maxDisplay}
               />
             </div>
-            <div className="flex items-center justify-center gap-4 mt-2 text-[10px] font-mono text-slate-600">
+            <div className="flex items-center justify-center gap-4 mt-2 text-[10px] font-mono text-slate-500">
               <span className="flex items-center gap-1">
                 <span className="w-2 h-0.5 bg-red-500" /> Max
               </span>
@@ -222,16 +228,16 @@ export default function App() {
               </span>
             </div>
             {history.length > 0 && (
-              <div className="flex justify-center gap-3 mt-3">
+              <div className="flex justify-center gap-3 mt-3 short:hidden">
                 <button
                   onClick={handleExportCsv}
-                  className="px-4 py-2 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                  className="min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
                 >
                   ↓ Export CSV
                 </button>
                 <button
                   onClick={handleExportJson}
-                  className="px-4 py-2 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                  className="min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
                 >
                   ↓ Export JSON
                 </button>

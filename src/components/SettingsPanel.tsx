@@ -29,7 +29,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
               }`}
             >
               <div className="text-base font-bold">{w}</div>
-              <div className="text-[9px] text-slate-500 mt-0.5">
+              <div className="text-[11px] text-slate-500 mt-0.5">
                 {w === 'A' ? 'Human ear' : w === 'C' ? 'Flat-ish' : 'Unweighted'}
               </div>
             </button>
@@ -52,7 +52,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
               }`}
             >
               <div className="text-base font-bold capitalize">{rt}</div>
-              <div className="text-[9px] text-slate-500 mt-0.5">
+              <div className="text-[11px] text-slate-500 mt-0.5">
                 {rt === 'slow' ? '1s' : rt === 'fast' ? '125ms' : '35ms/1.5s'}
               </div>
             </button>
@@ -62,7 +62,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
 
       {/* Calibration */}
       <div>
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between">
           <div className="text-xs text-slate-400 font-mono uppercase tracking-wider">Calibration Offset</div>
           <div className="text-sm font-mono text-meter-glow">{settings.calibrationOffset > 0 ? '+' : ''}{settings.calibrationOffset.toFixed(1)} dB</div>
         </div>
@@ -75,12 +75,12 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
           onChange={(e) => update('calibrationOffset', parseFloat(e.target.value))}
           className="w-full"
         />
-        <div className="flex justify-between mt-1 text-[9px] text-slate-600 font-mono">
+        <div className="flex justify-between text-[11px] text-slate-500 font-mono">
           <span>-20 dB</span>
           <span>0 dB</span>
           <span>+20 dB</span>
         </div>
-        <div className="text-[11px] text-slate-600 mt-2 leading-relaxed">
+        <div className="text-[11px] text-slate-500 mt-2 leading-relaxed">
           Adjust to match a reference SPL meter. Use a calibrated sound source (e.g. 94 dB calibrator) for best accuracy.
         </div>
       </div>
@@ -90,24 +90,26 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
         <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">Gauge Range</div>
         <div className="flex gap-2 items-center">
           <div className="flex-1">
-            <div className="text-[9px] text-slate-500 font-mono mb-1">Min (dB)</div>
+            <div className="text-[11px] text-slate-500 font-mono mb-1">Min (dB)</div>
             <input
               type="number"
               value={settings.minDisplay}
               onChange={(e) => update('minDisplay', parseInt(e.target.value) || 0)}
-              className="w-full px-3 py-2 rounded-lg bg-meter-surface border border-meter-border text-slate-200 font-mono text-sm focus:border-meter-glow/40 outline-none"
+              inputMode="numeric"
+              className="w-full min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-slate-200 font-mono text-base focus:border-meter-glow/40 outline-none"
               min={0}
               max={settings.maxDisplay - 20}
             />
           </div>
-          <div className="text-slate-600 mt-4">—</div>
+          <div className="text-slate-500 mt-4">—</div>
           <div className="flex-1">
-            <div className="text-[9px] text-slate-500 font-mono mb-1">Max (dB)</div>
+            <div className="text-[11px] text-slate-500 font-mono mb-1">Max (dB)</div>
             <input
               type="number"
               value={settings.maxDisplay}
               onChange={(e) => update('maxDisplay', parseInt(e.target.value) || 120)}
-              className="w-full px-3 py-2 rounded-lg bg-meter-surface border border-meter-border text-slate-200 font-mono text-sm focus:border-meter-glow/40 outline-none"
+              inputMode="numeric"
+              className="w-full min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-slate-200 font-mono text-base focus:border-meter-glow/40 outline-none"
               min={settings.minDisplay + 20}
               max={160}
             />
@@ -117,7 +119,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
 
       {/* Spectrum Range */}
       <div>
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between">
           <div className="text-xs text-slate-400 font-mono uppercase tracking-wider">Spectrum Dynamic Range</div>
           <div className="text-sm font-mono text-meter-glow">{settings.dynamicRange} dB</div>
         </div>
@@ -130,7 +132,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
           onChange={(e) => update('dynamicRange', parseInt(e.target.value))}
           className="w-full"
         />
-        <div className="flex justify-between mt-1 text-[9px] text-slate-600 font-mono">
+        <div className="flex justify-between text-[11px] text-slate-500 font-mono">
           <span>40 dB</span>
           <span>120 dB</span>
         </div>

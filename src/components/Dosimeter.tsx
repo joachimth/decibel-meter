@@ -48,7 +48,7 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
           <button
             key={s.name}
             onClick={() => setStandard(s)}
-            className={`px-4 py-2 rounded-lg text-sm font-mono transition-colors ${
+            className={`flex-1 min-h-[44px] px-4 rounded-lg text-sm font-mono transition-colors ${
               standard.name === s.name
                 ? 'bg-meter-glow/20 text-meter-glow border border-meter-glow/40'
                 : 'bg-meter-surface text-slate-400 border border-meter-border'
@@ -61,13 +61,13 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
 
       {/* Dose percentage - big display */}
       <div
-        className="flex flex-col items-center justify-center py-8 rounded-xl border"
+        className="flex flex-col items-center justify-center py-8 short:py-4 rounded-xl border"
         style={{
           backgroundColor: `${doseColor}15`,
           borderColor: `${doseColor}40`,
         }}
       >
-        <div className="text-[10px] text-slate-400 font-mono uppercase tracking-wider mb-2">Noise Dose</div>
+        <div className="text-[11px] text-slate-400 font-mono uppercase tracking-wider mb-2">Noise Dose</div>
         <div
           className="text-5xl font-bold tabular font-mono"
           style={{ color: doseColor, textShadow: `0 0 20px ${doseColor}40` }}
@@ -96,17 +96,17 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
       {/* Stats grid */}
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col p-3 rounded-lg bg-meter-surface border border-meter-border">
-          <div className="text-[10px] text-slate-500 font-mono uppercase">Elapsed</div>
+          <div className="text-[11px] text-slate-500 font-mono uppercase">Elapsed</div>
           <div className="text-xl font-mono tabular text-slate-200 mt-1">{formatDuration(elapsedMs)}</div>
         </div>
         <div className="flex flex-col p-3 rounded-lg bg-meter-surface border border-meter-border">
-          <div className="text-[10px] text-slate-500 font-mono uppercase">LAeq (avg)</div>
+          <div className="text-[11px] text-slate-500 font-mono uppercase">LAeq (avg)</div>
           <div className="text-xl font-mono tabular text-slate-200 mt-1">
             {stats.avg === -Infinity ? '--' : stats.avg.toFixed(1) + ' dB'}
           </div>
         </div>
         <div className="flex flex-col p-3 rounded-lg bg-meter-surface border border-meter-border">
-          <div className="text-[10px] text-slate-500 font-mono uppercase">TWA (8hr equiv)</div>
+          <div className="text-[11px] text-slate-500 font-mono uppercase">TWA (8hr equiv)</div>
           <div
             className="text-xl font-mono tabular mt-1"
             style={{ color: twa >= standard.criterion ? '#ef4444' : '#e2e8f0' }}
@@ -115,7 +115,7 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
           </div>
         </div>
         <div className="flex flex-col p-3 rounded-lg bg-meter-surface border border-meter-border">
-          <div className="text-[10px] text-slate-500 font-mono uppercase">Remaining to 100%</div>
+          <div className="text-[11px] text-slate-500 font-mono uppercase">Remaining to 100%</div>
           <div
             className="text-xl font-mono tabular mt-1"
             style={{ color: remainingTime === Infinity ? '#22c55e' : remainingTime < 3600000 ? '#ef4444' : '#e2e8f0' }}
@@ -136,7 +136,7 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
       )}
 
       {/* Info */}
-      <div className="text-[11px] text-slate-600 leading-relaxed">
+      <div className="text-[11px] text-slate-500 leading-relaxed">
         {standard.name === 'OSHA'
           ? 'OSHA: 90 dB criterion, 5 dB exchange rate, 80 dB threshold. Occupational safety standard (US).'
           : 'NIOSH: 85 dB criterion, 3 dB exchange rate, 80 dB threshold. Recommended exposure limit (US).'}

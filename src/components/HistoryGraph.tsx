@@ -53,7 +53,7 @@ export function HistoryGraph({ history, isListening, minDisplay, maxDisplay }: H
     <div className="flex flex-col w-full h-full">
       <div className="flex flex-1 min-h-0">
         {/* dB scale */}
-        <div className="flex flex-col justify-between w-10 py-1 text-[9px] text-slate-500 font-mono text-right pr-1">
+        <div className="flex flex-col justify-between w-10 py-1 text-[10px] text-slate-500 font-mono text-right pr-1">
           <span>{maxDisplay}</span>
           <span>{Math.round(maxDisplay - (maxDisplay - minDisplay) * 0.25)}</span>
           <span>{Math.round(maxDisplay - (maxDisplay - minDisplay) * 0.5)}</span>
@@ -101,7 +101,7 @@ export function HistoryGraph({ history, isListening, minDisplay, maxDisplay }: H
           )}
         </div>
       </div>
-      <div className="flex items-center justify-between ml-10 px-2 h-5 text-[9px] text-slate-500 font-mono">
+      <div className="flex items-center justify-between ml-10 px-2 h-5 text-[10px] text-slate-500 font-mono">
         <span>{duration.toFixed(0)}s</span>
         <span>{validDbs.length} samples</span>
       </div>
