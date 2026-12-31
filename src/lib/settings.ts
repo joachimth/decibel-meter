@@ -7,7 +7,16 @@ export const DEFAULT_SETTINGS: MeterSettings = {
   minDisplay: 20,
   maxDisplay: 120,
   dynamicRange: 80,
+  alarmEnabled: false,
+  alarmThreshold: 85,
+  alarmHoldSec: 3,
 }
+
+/** Limits for the noise alarm. */
+export const ALARM_MIN = 30
+export const ALARM_MAX = 130
+export const ALARM_HOLD_MIN = 1
+export const ALARM_HOLD_MAX = 60
 
 /** Limits for the gauge scale (dB). */
 export const DISPLAY_MIN = 0
@@ -45,5 +54,8 @@ export function sanitizeSettings(stored: unknown): MeterSettings {
     minDisplay,
     maxDisplay,
     dynamicRange: num(s.dynamicRange, d.dynamicRange, 40, 120),
+    alarmEnabled: typeof s.alarmEnabled === 'boolean' ? s.alarmEnabled : d.alarmEnabled,
+    alarmThreshold: num(s.alarmThreshold, d.alarmThreshold, ALARM_MIN, ALARM_MAX),
+    alarmHoldSec: num(s.alarmHoldSec, d.alarmHoldSec, ALARM_HOLD_MIN, ALARM_HOLD_MAX),
   }
 }

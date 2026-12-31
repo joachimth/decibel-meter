@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import type { MeterSettings, Weighting, ResponseTime } from '../types'
-import { DISPLAY_MAX, DISPLAY_MIN, DISPLAY_MIN_SPAN } from '../lib/settings'
+import {
+  ALARM_HOLD_MAX,
+  ALARM_HOLD_MIN,
+  ALARM_MAX,
+  ALARM_MIN,
+  DISPLAY_MAX,
+  DISPLAY_MIN,
+  DISPLAY_MIN_SPAN,
+} from '../lib/settings'
 
 interface SettingsPanelProps {
   settings: MeterSettings
@@ -60,6 +68,48 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
 
   return (
     <div className="flex flex-col gap-5 w-full max-w-md mx-auto pb-4">
+      {/* Noise alarm */}
+      <div>
+        <button
+          role="switch"
+          aria-checked={settings.alarmEnabled}
+          onClick={() => update('alarmEnabled', !settings.alarmEnabled)}
+          className="flex w-full min-h-[44px] items-center justify-between"
+        >
+          <span className="text-xs text-slate-400 font-mono uppercase tracking-wider">Noise Alarm</span>
+          <span
+            className={`px-3 py-1.5 rounded-lg text-sm font-mono border ${
+              settings.alarmEnabled
+                ? 'bg-meter-glow/20 text-meter-glow border-meter-glow/40'
+                : 'bg-meter-surface text-slate-400 border-meter-border'
+            }`}
+          >
+            {settings.alarmEnabled ? 'On' : 'Off'}
+          </span>
+        </button>
+        {settings.alarmEnabled && (
+          <div className="flex gap-3 mt-2">
+            <NumberField
+              label={`Limit (dB ${settings.weighting})`}
+              value={settings.alarmThreshold}
+              min={ALARM_MIN}
+              max={ALARM_MAX}
+              onCommit={(v) => update('alarmThreshold', v)}
+            />
+            <NumberField
+              label="Seconds over limit"
+              value={settings.alarmHoldSec}
+              min={ALARM_HOLD_MIN}
+              max={ALARM_HOLD_MAX}
+              onCommit={(v) => update('alarmHoldSec', v)}
+            />
+          </div>
+        )}
+        <div className="text-[11px] text-slate-500 mt-2 leading-relaxed">
+          Shows a red warning when the level stays over the limit. There is no sound, since the microphone would measure it.
+        </div>
+      </div>
+
       {/* Weighting */}
       <div>
         <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">Frequency Weighting</div>

@@ -17,4 +17,9 @@ describe('sanitizeSettings', () => {
     expect([inverted.minDisplay, inverted.maxDisplay]).toEqual([20, 120])
     expect(sanitizeSettings({ ...DEFAULT_SETTINGS, maxDisplay: 12090 }).maxDisplay).toBe(160)
   })
+
+  it('adds alarm settings missing from an older version and limits bad ones', () => {
+    expect(sanitizeSettings({ weighting: 'C' })).toMatchObject({ alarmEnabled: false, alarmThreshold: 85, alarmHoldSec: 3 })
+    expect(sanitizeSettings({ alarmThreshold: 999, alarmHoldSec: 0 })).toMatchObject({ alarmThreshold: 130, alarmHoldSec: 1 })
+  })
 })

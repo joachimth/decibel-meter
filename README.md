@@ -14,6 +14,9 @@ A professional, open-source decibel meter web app. Real-time sound pressure leve
 - **Noise dosimeter**: OSHA and NIOSH standards, dose %, TWA, remaining exposure time
 - **Calibration**: adjustable dB offset for matching a reference sound level meter
 - **Data export**: CSV and JSON download of measurement sessions
+- **Saved measurements**: name, reopen, export and compare measurements, stored on the device
+- **Noise alarm**: on-screen warning over a chosen level, with exceedances counted and marked on the graph
+- **Screen stays on** while measuring, where the browser supports it
 - **Reference levels**: built-in guide from threshold of hearing to instant damage
 - **PWA support**: installable on iPhone/iPad via Add to Home Screen
 - **Privacy**: audio is processed entirely on-device. No data leaves your device.

@@ -7,11 +7,12 @@ import {
   TimeWeighting,
 } from '../lib/db'
 import { computeBands } from '../lib/spectrum'
+import { AlarmTracker, type AlarmConfig, type AlarmEvent } from '../lib/alarm'
 import { computeDose, DOSE_STANDARDS } from '../lib/reference'
 
 const DBFS_REFERENCE = 115 // dB SPL at full-scale. Phone mics clip around 110-125 dB SPL; 115 is a realistic default. User calibrates with offset.
 const HISTORY_INTERVAL_MS = 250 // sample history every 250ms
-const MAX_HISTORY_SAMPLES = 14400 // ~1 hour at 250ms interval
+export const MAX_HISTORY_SAMPLES = 14400 // ~1 hour at 250ms interval
 const LEVEL_FFT_SIZE = 2048 // short block, so the level follows the sound
 const SPECTRUM_FFT_SIZE = 8192 // long block, to separate low frequencies
 const MAX_FRAME_GAP_S = 1 // longer gaps (locked screen, background) were not measured
@@ -27,6 +28,11 @@ const EMPTY_STATS: MeterStats = {
   laeq: -Infinity,
   doses: DOSE_STANDARDS.map(() => 0),
 }
+
+const alarmConfig = (s: MeterSettings): AlarmConfig => ({
+  threshold: s.alarmEnabled ? s.alarmThreshold : Infinity,
+  holdMs: s.alarmHoldSec * 1000,
+})
 
 /** Running totals of a measurement. Kept across stop/start until reset. */
 interface Totals {
@@ -89,6 +95,8 @@ export function useAudioMeter(settings: MeterSettings) {
   const [history, setHistory] = useState<HistorySample[]>([])
   const [error, setError] = useState<string | null>(null)
   const [elapsedMs, setElapsedMs] = useState(0)
+  const [alarmActive, setAlarmActive] = useState(false)
+  const [alarmEvents, setAlarmEvents] = useState<AlarmEvent[]>([])
 
   const graphRef = useRef<AudioGraph | null>(null)
   const startIdRef = useRef(0) // bumped by stop, so a pending start can tell it was cancelled
@@ -104,9 +112,11 @@ export function useAudioMeter(settings: MeterSettings) {
   const lastSignalRef = useRef(0)
   const lastHistorySampleRef = useRef(0)
   const settingsRef = useRef(settings)
+  const alarmRef = useRef(new AlarmTracker(alarmConfig(settings)))
 
   useEffect(() => {
     settingsRef.current = settings
+    alarmRef.current.configure(alarmConfig(settings))
   }, [settings])
 
   useEffect(() => {
@@ -141,6 +151,7 @@ export function useAudioMeter(settings: MeterSettings) {
       doseWeightingRef.current.reset()
       graph.startedAt = now
       setCurrentDb(-Infinity)
+      setAlarmActive(alarmRef.current.process(-Infinity, Date.now()))
       setSpectrumBands(null)
       setHasSignal(false)
       return
@@ -195,10 +206,12 @@ export function useAudioMeter(settings: MeterSettings) {
     })
 
     const wallNow = Date.now()
+    setAlarmActive(alarmRef.current.process(weightedDb, wallNow))
     if (weightedDb > -Infinity && wallNow - lastHistorySampleRef.current >= HISTORY_INTERVAL_MS) {
       lastHistorySampleRef.current = wallNow
       const sample: HistorySample = { t: wallNow, db: weightedDb }
       setHistory((prev) => [...prev, sample].slice(-MAX_HISTORY_SAMPLES))
+      if (alarmRef.current.count > 0) setAlarmEvents(alarmRef.current.events)
     }
   }, [])
 
@@ -209,6 +222,9 @@ export function useAudioMeter(settings: MeterSettings) {
     cancelAnimationFrame(rafRef.current)
     if (graphRef.current) closeGraph(graphRef.current.stream, graphRef.current.ctx)
     graphRef.current = null
+    alarmRef.current.interrupt()
+    setAlarmActive(false)
+    setAlarmEvents(alarmRef.current.events)
     setIsListening(false)
     setCurrentDb(-Infinity)
     setSpectrumBands(null)
@@ -284,6 +300,9 @@ export function useAudioMeter(settings: MeterSettings) {
     lastHistorySampleRef.current = 0
     displayWeightingRef.current.reset()
     doseWeightingRef.current.reset()
+    alarmRef.current.reset()
+    setAlarmActive(false)
+    setAlarmEvents([])
     setHistory([])
     setStats(EMPTY_STATS)
     setElapsedMs(0)
@@ -311,6 +330,8 @@ export function useAudioMeter(settings: MeterSettings) {
     history,
     error,
     elapsedMs,
+    alarmActive,
+    alarmEvents,
     start,
     stop,
     reset,
