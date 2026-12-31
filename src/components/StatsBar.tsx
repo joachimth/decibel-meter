@@ -35,7 +35,7 @@ export function StatsBar({ stats, isListening }: StatsBarProps) {
           >
             {fmt(item.value)}
           </div>
-          <div className="text-[9px] text-slate-500 font-mono mt-0.5">{item.label}</div>
+          <div className="text-[11px] text-slate-500 font-mono mt-0.5">{item.label}</div>
         </div>
       ))}
     </div>

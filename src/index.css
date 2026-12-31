@@ -23,9 +23,7 @@ body {
 }
 
 #root {
-  min-height: 100dvh;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* Top and bottom insets are handled by the header, tab bar and start screen */
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
@@ -79,20 +77,36 @@ body {
   text-shadow: 0 0 20px currentColor;
 }
 
-/* Range slider styling */
+/* user-select: none on body must not block typing in fields */
+input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Range slider styling: thin track inside a finger-sized hit area */
 input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
+  display: block;
+  height: 44px;
+  background: transparent;
+}
+input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
   background: #1e2530;
   border-radius: 2px;
-  outline: none;
+}
+input[type='range']::-moz-range-track {
+  height: 4px;
+  background: #1e2530;
+  border-radius: 2px;
 }
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 24px;
   height: 24px;
+  margin-top: -10px;
   border-radius: 50%;
   background: #00e5ff;
   cursor: pointer;

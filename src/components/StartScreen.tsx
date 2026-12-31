@@ -5,11 +5,17 @@ interface StartScreenProps {
 
 export function StartScreen({ onStart, error }: StartScreenProps) {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[80vh] gap-8 px-6 fade-in">
+    <div
+      className="flex flex-col items-center justify-center min-h-full gap-[clamp(0.875rem,3.5dvh,2rem)] px-6 fade-in short:grid short:grid-cols-2 short:content-center short:justify-items-center short:gap-x-8 short:gap-y-3"
+      style={{
+        paddingTop: 'max(1rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+      }}
+    >
       {/* Icon */}
-      <div className="relative">
-        <div className="flex items-center justify-center w-24 h-24 rounded-3xl bg-gradient-to-br from-meter-glow/20 to-meter-glow/5 border border-meter-glow/30">
-          <svg viewBox="0 0 64 64" className="w-14 h-14">
+      <div className="relative short:hidden">
+        <div className="flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-meter-glow/20 to-meter-glow/5 border border-meter-glow/30">
+          <svg viewBox="0 0 64 64" className="w-12 h-12">
             <circle cx="32" cy="36" r="4" fill="#00e5ff" />
             <line x1="32" y1="36" x2="48" y2="14" stroke="#00e5ff" strokeWidth="3" strokeLinecap="round" />
             <circle cx="32" cy="36" r="20" stroke="#1e2530" strokeWidth="2" fill="none" />
@@ -27,7 +33,7 @@ export function StartScreen({ onStart, error }: StartScreenProps) {
       </div>
 
       {/* Features */}
-      <div className="flex flex-col gap-2 w-full max-w-xs">
+      <div className="flex flex-col gap-2 w-full max-w-xs short:col-start-2 short:row-start-1 short:row-span-4">
         {[
           { icon: '◉', text: 'Real-time SPL meter with A/C/Z weighting' },
           { icon: '∿', text: 'Frequency spectrum analyzer (20Hz - 20kHz)' },
@@ -49,13 +55,13 @@ export function StartScreen({ onStart, error }: StartScreenProps) {
 
       <button
         onClick={onStart}
-        className="px-12 py-4 rounded-2xl bg-meter-glow text-meter-bg text-base font-bold font-mono tracking-wide transition-all hover:scale-105 active:scale-95"
+        className="px-10 py-4 whitespace-nowrap rounded-2xl bg-meter-glow text-meter-bg text-base font-bold font-mono tracking-wide transition-all hover:scale-105 active:scale-95"
         style={{ boxShadow: '0 0 30px rgba(0, 229, 255, 0.3)' }}
       >
         ▶ START MEASURING
       </button>
 
-      <div className="text-[10px] text-slate-600 text-center max-w-xs leading-relaxed">
+      <div className="text-[11px] text-slate-500 text-center max-w-xs leading-relaxed">
         Tap to grant microphone access. iOS requires HTTPS (this site is). Your audio never leaves your device.
       </div>
     </div>

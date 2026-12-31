@@ -75,10 +75,10 @@ export function Spectrum({ data, sampleRate, dynamicRange, maxDisplay, isListeni
   })
 
   return (
-    <div className="flex flex-col w-full h-full">
+    <div className="flex flex-col w-full h-full pr-2">
       {/* dB scale on left */}
       <div className="flex flex-1 min-h-0">
-        <div className="flex flex-col justify-between w-10 py-1 text-[9px] text-slate-500 font-mono text-right pr-1">
+        <div className="flex flex-col justify-between w-10 py-1 text-[10px] text-slate-500 font-mono text-right pr-1">
           <span>{maxDisplay}</span>
           <span>{Math.round(maxDisplay - dynamicRange * 0.25)}</span>
           <span>{Math.round(maxDisplay - dynamicRange * 0.5)}</span>
@@ -113,7 +113,7 @@ export function Spectrum({ data, sampleRate, dynamicRange, maxDisplay, isListeni
         {labelPositions.map((lp, i) => (
           <div
             key={i}
-            className="absolute text-[9px] text-slate-500 font-mono -translate-x-1/2"
+            className="absolute text-[10px] text-slate-500 font-mono -translate-x-1/2"
             style={{ left: `${lp.pos}%`, top: 0 }}
           >
             {lp.label}

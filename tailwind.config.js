@@ -1,7 +1,11 @@
+import plugin from 'tailwindcss/plugin'
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   darkMode: 'class',
+  // No sticky hover states after a tap on touch screens
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     extend: {
       colors: {
@@ -36,5 +40,10 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    plugin(({ addVariant }) => {
+      // Phone held sideways: very little height, so layouts go side by side
+      addVariant('short', '@media (orientation: landscape) and (max-height: 500px)')
+    }),
+  ],
 }
