@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bandEdge, computeBands, SPECTRUM_BANDS } from '../lib/spectrum'
+import { bandEdge, computeBands, nextScale, SPECTRUM_BANDS } from '../lib/spectrum'
 import { cWeightDb } from '../lib/db'
 
 /** What AnalyserNode returns for a sine: Blackman window, then |X| / N in dB. */
@@ -54,5 +54,33 @@ describe('computeBands', () => {
     const bands = computeBands(new Float32Array(2048).fill(-60), 16000, 'Z', 115)
     expect(bands).toHaveLength(SPECTRUM_BANDS)
     expect(bands[SPECTRUM_BANDS - 1]).toBe(-Infinity)
+  })
+})
+
+describe('nextScale', () => {
+  const bands = (db: number) => new Float32Array([-Infinity, db])
+
+  it('keeps quiet rooms and silence on the base scale', () => {
+    expect(nextScale(null, bands(8), 80, 0).top).toBe(60)
+    expect(nextScale(null, null, 80, 0).top).toBe(60)
+    expect(nextScale(null, bands(-Infinity), 80, 0).top).toBe(60)
+  })
+
+  it('makes room for a loud sound at once', () => {
+    expect(nextScale({ top: 60, neededAt: 0 }, bands(93), 80, 16).top).toBe(100)
+  })
+
+  it('holds the scale, then steps back down to the base', () => {
+    let s = nextScale(null, bands(93), 80, 0)
+    s = nextScale(s, bands(20), 80, 2000)
+    expect(s.top).toBe(100)
+    s = nextScale(s, bands(20), 80, 3100)
+    expect(s.top).toBe(90)
+    for (let t = 3200; t < 20000; t += 100) s = nextScale(s, bands(20), 80, t)
+    expect(s.top).toBe(60)
+  })
+
+  it('follows a change of the range setting', () => {
+    expect(nextScale({ top: 60, neededAt: 0 }, bands(8), 120, 16).top).toBe(100)
   })
 })

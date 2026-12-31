@@ -57,3 +57,33 @@ export function computeBands(
   }
   return out
 }
+
+/** Lowest level the scale starts at. Bands in a quiet room sit around 0 dB. */
+export const SPECTRUM_FLOOR = -20
+const SCALE_STEP = 10
+const SCALE_HOLD_MS = 3000
+
+export interface SpectrumScale {
+  top: number
+  /** Last time the current top was needed */
+  neededAt: number
+}
+
+/**
+ * Pick the top of the dB scale so the loudest band always fits. It goes up at
+ * once, and comes down a step at a time when it has not been needed for a while.
+ */
+export function nextScale(
+  prev: SpectrumScale | null,
+  bands: Float32Array | null,
+  dynamicRange: number,
+  now: number,
+): SpectrumScale {
+  const base = SPECTRUM_FLOOR + dynamicRange
+  const loudest = bands ? Math.max(...bands) : -Infinity
+  const wanted = Math.max(base, Math.ceil(loudest / SCALE_STEP) * SCALE_STEP)
+  if (!prev || wanted >= prev.top) return { top: wanted, neededAt: now }
+  if (prev.top <= base) return { top: base, neededAt: now } // range setting changed
+  if (now - prev.neededAt < SCALE_HOLD_MS) return prev
+  return { top: Math.max(wanted, prev.top - SCALE_STEP), neededAt: now }
+}

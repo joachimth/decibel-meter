@@ -1,28 +1,34 @@
-import { SPECTRUM_MAX_FREQ, SPECTRUM_MIN_FREQ } from '../lib/spectrum'
+import { useEffect, useState } from 'react'
+import { nextScale, SPECTRUM_MAX_FREQ, SPECTRUM_MIN_FREQ, type SpectrumScale } from '../lib/spectrum'
 
 interface SpectrumProps {
   bands: Float32Array | null // dB SPL per band
   dynamicRange: number
-  minDisplay: number
+  hasSignal: boolean
   isListening: boolean
 }
 
-export function Spectrum({ bands, dynamicRange, minDisplay, isListening }: SpectrumProps) {
-  // Anchored at the bottom of the gauge range so everyday levels are visible;
-  // a single band is always well below the overall level.
-  const bottomDb = minDisplay
-  const topDb = minDisplay + dynamicRange
+export function Spectrum({ bands, dynamicRange, hasSignal, isListening }: SpectrumProps) {
+  const [scale, setScale] = useState<SpectrumScale>(() =>
+    nextScale(null, bands, dynamicRange, performance.now()),
+  )
+  useEffect(() => {
+    setScale((prev) => nextScale(prev, bands, dynamicRange, performance.now()))
+  }, [bands, dynamicRange])
+
+  const topDb = scale.top
+  const bottomDb = topDb - dynamicRange
 
   const dbToHeight = (db: number) => {
     const clamped = Math.max(bottomDb, Math.min(topDb, db))
     return ((clamped - bottomDb) / (topDb - bottomDb)) * 100
   }
 
+  // Same limits as the gauge, so a color always means the same level
   const dbToColor = (db: number) => {
-    const pct = dbToHeight(db)
-    if (pct < 30) return '#22c55e'
-    if (pct < 60) return '#eab308'
-    if (pct < 80) return '#f97316'
+    if (db < 60) return '#22c55e'
+    if (db < 80) return '#eab308'
+    if (db < 100) return '#f97316'
     return '#ef4444'
   }
 
@@ -48,10 +54,10 @@ export function Spectrum({ bands, dynamicRange, minDisplay, isListening }: Spect
         <div className="relative flex-1 border-l border-slate-800">
           {!bands ? (
             <div className="flex items-center justify-center h-full text-slate-600 text-sm">
-              {isListening ? 'Analyzing...' : 'Start measurement to see spectrum'}
+              {!isListening ? 'Start measurement to see spectrum' : hasSignal ? 'Analyzing...' : 'No sound from the microphone'}
             </div>
           ) : (
-            <div className="flex items-end gap-px h-full">
+            <div className="absolute inset-0 flex items-end gap-px">
               {Array.from(bands, (db, i) => (
                 <div
                   key={i}

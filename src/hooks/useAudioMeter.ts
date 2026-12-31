@@ -15,7 +15,7 @@ const MAX_HISTORY_SAMPLES = 14400 // ~1 hour at 250ms interval
 const LEVEL_FFT_SIZE = 2048 // short block, so the level follows the sound
 const SPECTRUM_FFT_SIZE = 8192 // long block, to separate low frequencies
 const MAX_FRAME_GAP_S = 1 // longer gaps (locked screen, background) were not measured
-const NO_SIGNAL_AFTER_S = 1
+const NO_SIGNAL_AFTER_S = 3 // some microphones send pure silence between sounds
 const WARM_UP_MS = 200 // analyser buffers start out partly empty, which would give a false minimum
 
 const EMPTY_STATS: MeterStats = {
@@ -130,25 +130,25 @@ export function useAudioMeter(settings: MeterSettings) {
     const freqBuf = levelFreqRef.current
     const fullScale = DBFS_REFERENCE + calibrationOffset
     level.getFloatTimeDomainData(timeBuf)
+    const baseDb = bufferRmsToDb(timeBuf, fullScale)
+    const silent = baseDb === -Infinity
     // An interrupted context keeps returning its last buffer, so ignore it
-    const baseDb = ctx.state === 'running' ? bufferRmsToDb(timeBuf, fullScale) : -Infinity
+    const interrupted = ctx.state !== 'running'
 
-    if (baseDb === -Infinity) {
-      setCurrentDb(displayWeightingRef.current.process(-Infinity, dt))
-      doseWeightingRef.current.process(-Infinity, dt)
+    if (interrupted || (silent && now - lastSignalRef.current > NO_SIGNAL_AFTER_S * 1000)) {
+      // Signal lost: nothing is measured, and we start afresh when it returns
+      displayWeightingRef.current.reset()
+      doseWeightingRef.current.reset()
+      graph.startedAt = now
+      setCurrentDb(-Infinity)
       setSpectrumBands(null)
-      if (now - lastSignalRef.current > NO_SIGNAL_AFTER_S * 1000) {
-        // Signal lost: start afresh when it returns
-        displayWeightingRef.current.reset()
-        doseWeightingRef.current.reset()
-        graph.startedAt = now
-        setCurrentDb(-Infinity)
-        setHasSignal(false)
-      }
+      setHasSignal(false)
       return
     }
-    lastSignalRef.current = now
-    setHasSignal(true)
+    if (!silent) {
+      lastSignalRef.current = now
+      setHasSignal(true)
+    }
 
     // The level comes from the time-domain RMS; frequency weighting is a
     // relative correction from the FFT of the same block
@@ -170,14 +170,17 @@ export function useAudioMeter(settings: MeterSettings) {
         totals.doses[i] += computeDose(doseDb, dt / 3600, s)
       })
     }
-    if (weightedDb > -Infinity) {
+    if (!silent && weightedDb > -Infinity) {
       totals.min = Math.min(totals.min, weightedDb)
       totals.max = Math.max(totals.max, weightedDb)
     }
     totals.peak = Math.max(totals.peak, bufferPeakToDb(timeBuf, fullScale))
 
-    spectrum.getFloatFrequencyData(spectrumFreqRef.current)
-    setSpectrumBands(computeBands(spectrumFreqRef.current, ctx.sampleRate, weighting, fullScale))
+    if (!silent) {
+      // Short silence leaves the last spectrum on screen
+      spectrum.getFloatFrequencyData(spectrumFreqRef.current)
+      setSpectrumBands(computeBands(spectrumFreqRef.current, ctx.sampleRate, weighting, fullScale))
+    }
 
     setCurrentDb(weightedDb)
     setElapsedMs(totals.seconds * 1000)
