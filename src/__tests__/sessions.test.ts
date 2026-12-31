@@ -25,6 +25,7 @@ function session(id: string, startTs: number): SavedSession {
     max: 60,
     avg: 57.4,
     peak: 61,
+    elapsedMs: 500,
     alarmEvents: [],
     settings: {
       weighting: 'A',
@@ -33,6 +34,9 @@ function session(id: string, startTs: number): SavedSession {
       minDisplay: 20,
       maxDisplay: 120,
       dynamicRange: 80,
+      alarmEnabled: false,
+      alarmThreshold: 85,
+      alarmHoldSec: 3,
     },
   }
 }

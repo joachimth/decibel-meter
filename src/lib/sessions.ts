@@ -3,6 +3,7 @@ import type { AlarmEvent } from './alarm'
 
 export interface SavedSession extends SessionRecord {
   note: string
+  elapsedMs: number // measured time; the samples cover at most the last hour
   alarmEvents: AlarmEvent[]
 }
 

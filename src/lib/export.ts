@@ -63,3 +63,12 @@ export function formatTimestampForFile(ts: number): string {
     d.getMinutes(),
   )}${pad(d.getSeconds())}`
 }
+
+/** Measured time as mm:ss, or h:mm:ss from one hour. */
+export function formatElapsed(ms: number): string {
+  const totalSec = Math.floor(ms / 1000)
+  const pad = (n: number) => n.toString().padStart(2, '0')
+  const h = Math.floor(totalSec / 3600)
+  const rest = `${pad(Math.floor((totalSec % 3600) / 60))}:${pad(totalSec % 60)}`
+  return h > 0 ? `${h}:${rest}` : rest
+}

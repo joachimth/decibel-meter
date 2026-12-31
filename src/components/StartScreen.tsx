@@ -1,9 +1,10 @@
 interface StartScreenProps {
   onStart: () => void
   error: string | null
+  onShowSaved?: () => void // set when there are saved measurements
 }
 
-export function StartScreen({ onStart, error }: StartScreenProps) {
+export function StartScreen({ onStart, error, onShowSaved }: StartScreenProps) {
   return (
     <div
       className="flex flex-col items-center justify-center min-h-full gap-[clamp(0.875rem,3.5dvh,2rem)] px-6 fade-in short:grid short:grid-cols-2 short:content-center short:justify-items-center short:gap-x-8 short:gap-y-3"
@@ -60,6 +61,15 @@ export function StartScreen({ onStart, error }: StartScreenProps) {
       >
         ▶ START MEASURING
       </button>
+
+      {onShowSaved && (
+        <button
+          onClick={onShowSaved}
+          className="min-h-[44px] px-5 rounded-lg bg-meter-surface border border-meter-border text-sm font-mono text-slate-300"
+        >
+          Saved measurements
+        </button>
+      )}
 
       <div className="text-[11px] text-slate-500 text-center max-w-xs leading-relaxed">
         Tap to grant microphone access. iOS requires HTTPS (this site is). Your audio never leaves your device.

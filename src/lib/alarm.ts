@@ -44,6 +44,12 @@ export class AlarmTracker {
     return this.triggered
   }
 
+  /** End the current exceedance, for example when the measurement stops. */
+  interrupt(): void {
+    this.close()
+    this.lastT = null
+  }
+
   /** Change the limits. Past exceedances are kept; the current one starts over. */
   configure(config: AlarmConfig): void {
     if (config.threshold === this.config.threshold && config.holdMs === this.config.holdMs) return
