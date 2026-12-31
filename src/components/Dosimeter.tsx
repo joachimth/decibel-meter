@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useState } from 'react'
 import type { MeterStats } from '../types'
 import { computeTWA, DOSE_STANDARDS, type DoseStandard } from '../lib/reference'
@@ -115,7 +116,7 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
       {/* Warning */}
       {dose >= 100 && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30 fade-in">
-          <span className="text-xl">⚠️</span>
+          <Icon name="warning" className="w-5 h-5 text-red-400" />
           <span className="text-sm text-red-400">
             100% noise dose exceeded. Hearing protection recommended.
           </span>
