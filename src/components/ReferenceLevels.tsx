@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { REFERENCE_LEVELS } from '../lib/reference'
 
 interface ReferenceLevelsProps {
@@ -66,7 +67,7 @@ export function ReferenceLevels({ currentDb, isListening }: ReferenceLevelsProps
       })}
 
       <div className="p-3 rounded-lg bg-red-500/5 border border-red-500/20 text-[11px] text-slate-500 leading-relaxed mt-2">
-        <span className="text-red-400 font-medium">⚠️ Hearing safety:</span> Prolonged exposure above 85 dB(A) can cause permanent hearing damage. Use hearing protection in noisy environments. OSHA limits: 8h at 90 dB, 2h at 100 dB, 15min at 115 dB.
+        <span className="text-red-400 font-medium"><Icon name="warning" className="w-4 h-4 mr-1 -mt-0.5" />Hearing safety:</span> Prolonged exposure above 85 dB(A) can cause permanent hearing damage. Use hearing protection in noisy environments. OSHA limits: 8h at 90 dB, 2h at 100 dB, 15min at 115 dB.
       </div>
     </div>
   )

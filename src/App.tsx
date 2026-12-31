@@ -9,6 +9,7 @@ import { StatsBar } from './components/StatsBar'
 import { Dosimeter } from './components/Dosimeter'
 import { SettingsPanel } from './components/SettingsPanel'
 import { ReferenceLevels } from './components/ReferenceLevels'
+import { Icon } from './components/Icon'
 import { TabBar } from './components/TabBar'
 import { StartScreen } from './components/StartScreen'
 import {
@@ -117,17 +118,18 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Portrait phones export from the History tab: there is no room here */}
           {history.length > 0 && (
             <>
               <button
                 onClick={handleExportCsv}
-                className="max-[359px]:hidden min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                className="hidden sm:block short:block min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
               >
                 CSV
               </button>
               <button
                 onClick={handleExportJson}
-                className="max-[359px]:hidden min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                className="hidden sm:block short:block min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
               >
                 JSON
               </button>
@@ -135,20 +137,21 @@ export default function App() {
           )}
           <button
             onClick={isListening ? handleStop : handleStart}
-            className={`min-h-[44px] px-3 rounded-md whitespace-nowrap text-[11px] font-mono font-bold transition-colors ${
+            className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-md whitespace-nowrap text-xs font-mono font-bold transition-colors ${
               isListening
                 ? 'bg-red-500/20 text-red-400 border border-red-500/30'
                 : 'bg-meter-glow/20 text-meter-glow border border-meter-glow/30'
             }`}
           >
-            {isListening ? '■ STOP' : '▶ START'}
+            <Icon name={isListening ? 'stop' : 'play'} className="w-3.5 h-3.5" />
+            {isListening ? 'STOP' : 'START'}
           </button>
           <button
             onClick={handleReset}
             aria-label="Reset measurement"
-            className="min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-amber-400 hover:border-amber-400/30 transition-colors"
+            className="flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md bg-meter-surface border border-meter-border text-slate-400 hover:text-amber-400 hover:border-amber-400/30 transition-colors"
           >
-            ⟲
+            <Icon name="reset" className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -227,15 +230,15 @@ export default function App() {
               <div className="flex justify-center gap-3 mt-3 short:hidden">
                 <button
                   onClick={handleExportCsv}
-                  className="min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                  className="flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
                 >
-                  ↓ Export CSV
+                  <Icon name="download" className="w-4 h-4" /> Export CSV
                 </button>
                 <button
                   onClick={handleExportJson}
-                  className="min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                  className="flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
                 >
-                  ↓ Export JSON
+                  <Icon name="download" className="w-4 h-4" /> Export JSON
                 </button>
               </div>
             )}
