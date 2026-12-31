@@ -34,11 +34,6 @@ body {
   transform-origin: bottom center;
 }
 
-/* Spectrum bar smooth */
-.spec-bar {
-  transition: height 0.05s linear, background-color 0.15s;
-}
-
 /* Number font */
 .tabular {
   font-variant-numeric: tabular-nums;
