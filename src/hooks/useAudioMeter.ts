@@ -136,13 +136,15 @@ export function useAudioMeter(settings: MeterSettings) {
     if (baseDb === -Infinity) {
       setCurrentDb(displayWeightingRef.current.process(-Infinity, dt))
       doseWeightingRef.current.process(-Infinity, dt)
-      setSpectrumBands(null)
+      // Some microphones send pure silence between sounds, so keep the last
+      // spectrum on screen until the signal is really gone
       if (now - lastSignalRef.current > NO_SIGNAL_AFTER_S * 1000) {
         // Signal lost: start afresh when it returns
         displayWeightingRef.current.reset()
         doseWeightingRef.current.reset()
         graph.startedAt = now
         setCurrentDb(-Infinity)
+        setSpectrumBands(null)
         setHasSignal(false)
       }
       return
