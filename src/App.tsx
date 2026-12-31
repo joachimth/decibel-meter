@@ -257,7 +257,7 @@ export default function App() {
               <Spectrum
                 bands={spectrumBands}
                 dynamicRange={settings.dynamicRange}
-                minDisplay={settings.minDisplay}
+                hasSignal={hasSignal}
                 isListening={isListening}
               />
             </div>
