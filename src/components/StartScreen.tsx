@@ -1,9 +1,12 @@
+import { Icon, type IconName } from './Icon'
+
 interface StartScreenProps {
   onStart: () => void
   error: string | null
+  onShowSaved?: () => void // set when there are saved measurements
 }
 
-export function StartScreen({ onStart, error }: StartScreenProps) {
+export function StartScreen({ onStart, error, onShowSaved }: StartScreenProps) {
   return (
     <div
       className="flex flex-col items-center justify-center min-h-full gap-[clamp(0.875rem,3.5dvh,2rem)] px-6 fade-in short:grid short:grid-cols-2 short:content-center short:justify-items-center short:gap-x-8 short:gap-y-3"
@@ -34,14 +37,14 @@ export function StartScreen({ onStart, error }: StartScreenProps) {
 
       {/* Features */}
       <div className="flex flex-col gap-2 w-full max-w-xs short:col-start-2 short:row-start-1 short:row-span-4">
-        {[
-          { icon: '◉', text: 'Real-time SPL meter with A/C/Z weighting' },
-          { icon: '∿', text: 'Frequency spectrum analyzer (20Hz - 20kHz)' },
-          { icon: '%', text: 'Noise dosimeter (OSHA / NIOSH)' },
-          { icon: '↓', text: 'Export measurement data as CSV / JSON' },
-        ].map((f, i) => (
+        {([
+          { icon: 'meter', text: 'Real-time SPL meter with A/C/Z weighting' },
+          { icon: 'spectrum', text: 'Frequency spectrum analyzer (20Hz - 20kHz)' },
+          { icon: 'dose', text: 'Noise dosimeter (OSHA / NIOSH)' },
+          { icon: 'download', text: 'Export measurement data as CSV / JSON' },
+        ] satisfies { icon: IconName; text: string }[]).map((f, i) => (
           <div key={i} className="flex items-center gap-3 p-2.5 rounded-lg bg-meter-surface/50 border border-meter-border/50">
-            <span className="text-meter-glow text-base font-mono w-6 text-center">{f.icon}</span>
+            <Icon name={f.icon} className="w-5 h-5 text-meter-glow" />
             <span className="text-[13px] text-slate-400">{f.text}</span>
           </div>
         ))}
@@ -58,8 +61,18 @@ export function StartScreen({ onStart, error }: StartScreenProps) {
         className="px-10 py-4 whitespace-nowrap rounded-2xl bg-meter-glow text-meter-bg text-base font-bold font-mono tracking-wide transition-all hover:scale-105 active:scale-95"
         style={{ boxShadow: '0 0 30px rgba(0, 229, 255, 0.3)' }}
       >
-        ▶ START MEASURING
+        <Icon name="play" className="w-4 h-4 mr-2 -mt-0.5" />
+        START MEASURING
       </button>
+
+      {onShowSaved && (
+        <button
+          onClick={onShowSaved}
+          className="min-h-[44px] px-5 rounded-lg bg-meter-surface border border-meter-border text-sm font-mono text-slate-300"
+        >
+          Saved measurements
+        </button>
+      )}
 
       <div className="text-[11px] text-slate-500 text-center max-w-xs leading-relaxed">
         Tap to grant microphone access. iOS requires HTTPS (this site is). Your audio never leaves your device.

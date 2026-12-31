@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { HistorySample } from '../types'
+import type { AlarmEvent } from '../lib/alarm'
 
 const GAP_MS = 2000
 
@@ -8,9 +9,10 @@ interface HistoryGraphProps {
   isListening: boolean
   minDisplay: number
   maxDisplay: number
+  alarmEvents?: AlarmEvent[]
 }
 
-export function HistoryGraph({ history, isListening, minDisplay, maxDisplay }: HistoryGraphProps) {
+export function HistoryGraph({ history, isListening, minDisplay, maxDisplay, alarmEvents = [] }: HistoryGraphProps) {
   const { pathD, areaD, maxLine, minLine, avgLine } = useMemo(() => {
     if (history.length < 2) {
       return { pathD: '', areaD: '', maxLine: 0, minLine: 0, avgLine: 0 }
@@ -63,6 +65,16 @@ export function HistoryGraph({ history, isListening, minDisplay, maxDisplay }: H
   }, [history, minDisplay, maxDisplay])
 
   const validDbs = history.filter((s) => s.db > -Infinity)
+  // Alarm periods as x positions, clipped to the part of the measurement shown
+  const tStart = history[0]?.t ?? 0
+  const tSpan = Math.max(1, (history[history.length - 1]?.t ?? 0) - tStart)
+  const alarmBands = alarmEvents
+    .filter((e) => e.end >= tStart)
+    .map((e) => {
+      const x = (Math.max(0, e.start - tStart) / tSpan) * 100
+      const end = Math.min(100, ((e.end - tStart) / tSpan) * 100)
+      return { key: e.start, x, width: Math.max(0.5, end - x) }
+    })
   const duration = history.length > 1 ? (history[history.length - 1].t - history[0].t) / 1000 : 0
 
   return (
@@ -83,6 +95,10 @@ export function HistoryGraph({ history, isListening, minDisplay, maxDisplay }: H
             </div>
           ) : (
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
+              {/* Alarm periods */}
+              {alarmBands.map((b) => (
+                <rect key={b.key} data-alarm-band x={b.x} y="0" width={b.width} height="100" fill="#ef4444" opacity="0.25" />
+              ))}
               {/* Grid lines */}
               <line x1="0" y1="25" x2="100" y2="25" stroke="#1e2530" strokeWidth="0.3" />
               <line x1="0" y1="50" x2="100" y2="50" stroke="#1e2530" strokeWidth="0.3" />

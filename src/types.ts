@@ -8,6 +8,9 @@ export interface MeterSettings {
   minDisplay: number // min dB on gauge scale
   maxDisplay: number // max dB on gauge scale
   dynamicRange: number // spectrum dB range
+  alarmEnabled: boolean
+  alarmThreshold: number // dB in the selected weighting
+  alarmHoldSec: number // seconds over the threshold before the alarm shows
 }
 
 export interface MeterStats {

@@ -1,8 +1,12 @@
-import { useState, useCallback, useMemo } from 'react'
-import { useAudioMeter } from './hooks/useAudioMeter'
+import { useState, useCallback, useEffect, useMemo } from 'react'
+import { MAX_HISTORY_SAMPLES, useAudioMeter } from './hooks/useAudioMeter'
 import { useReverb } from './hooks/useReverb'
 import { useLocalStorage } from './hooks/useLocalStorage'
+import { useWakeLock } from './hooks/useWakeLock'
 import type { Tab } from './types'
+import { AlarmBanner } from './components/AlarmBanner'
+import { SaveSessionForm } from './components/SaveSessionForm'
+import { SavedSessions } from './components/SavedSessions'
 import { Gauge } from './components/Gauge'
 import { Spectrum } from './components/Spectrum'
 import { HistoryGraph } from './components/HistoryGraph'
@@ -11,22 +15,18 @@ import { Dosimeter } from './components/Dosimeter'
 import { Reverb } from './components/Reverb'
 import { SettingsPanel } from './components/SettingsPanel'
 import { ReferenceLevels } from './components/ReferenceLevels'
+import { Icon } from './components/Icon'
 import { TabBar } from './components/TabBar'
 import { StartScreen } from './components/StartScreen'
 import {
   samplesToCsv,
   sessionToJson,
   downloadFile,
+  formatElapsed,
   formatTimestampForFile,
 } from './lib/export'
+import { listSessions, saveSession, type SessionSummary } from './lib/sessions'
 import { DEFAULT_SETTINGS, sanitizeSettings } from './lib/settings'
-
-function formatElapsed(ms: number): string {
-  const totalSec = Math.floor(ms / 1000)
-  const m = Math.floor(totalSec / 60)
-  const s = totalSec % 60
-  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
-}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('meter')
@@ -43,12 +43,60 @@ export default function App() {
     history,
     error,
     elapsedMs,
+    alarmActive,
+    alarmEvents,
     start,
     stop,
     reset,
     getSource,
   } = meter
   const reverb = useReverb({ isListening, start, getSource })
+  const wakeLock = useWakeLock(isListening)
+
+  const [sessions, setSessions] = useState<SessionSummary[]>([])
+  const [browsingSaved, setBrowsingSaved] = useState(false)
+  const [savedUpTo, setSavedUpTo] = useState<number | null>(null) // last sample of the saved measurement
+
+  const refreshSessions = useCallback(async () => {
+    try {
+      setSessions(await listSessions())
+    } catch {
+      // No storage, for example in private mode. Saving reports its own error.
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshSessions()
+  }, [refreshSessions])
+
+  const lastSampleT = history[history.length - 1]?.t ?? null
+  const startTs = history[0]?.t ?? 0
+
+  const handleSave = useCallback(
+    async (name: string, note: string) => {
+      if (lastSampleT === null) return
+      await saveSession({
+        id: crypto.randomUUID(),
+        name,
+        note,
+        startTs,
+        endTs: lastSampleT,
+        elapsedMs,
+        samples: history,
+        min: stats.min,
+        max: stats.max,
+        avg: stats.avg,
+        peak: stats.peak,
+        alarmEvents,
+        settings,
+      })
+      setSavedUpTo(lastSampleT)
+      // Ask the browser not to clear the saved measurements to free space
+      void navigator.storage?.persist?.().catch(() => {})
+      await refreshSessions()
+    },
+    [alarmEvents, elapsedMs, history, lastSampleT, refreshSessions, settings, startTs, stats],
+  )
 
   const handleStart = useCallback(() => {
     void start()
@@ -94,10 +142,21 @@ export default function App() {
     return '#ef4444'
   }, [currentDb, settings.minDisplay])
 
-  if (!isStarted) {
+  if (!isStarted && !browsingSaved) {
     return (
       <div className="h-[100dvh] overflow-y-auto no-scrollbar bg-meter-bg">
-        <StartScreen onStart={handleStart} error={error} />
+        <StartScreen
+          onStart={handleStart}
+          error={error}
+          onShowSaved={
+            sessions.length > 0
+              ? () => {
+                  setTab('history')
+                  setBrowsingSaved(true)
+                }
+              : undefined
+          }
+        />
       </div>
     )
   }
@@ -114,24 +173,25 @@ export default function App() {
             className={`w-2.5 h-2.5 rounded-full ${isListening ? 'rec-pulse' : ''}`}
             style={{ backgroundColor: isListening ? headerColor : '#475569' }}
           />
-          <span className="text-sm font-mono text-slate-300">
+          <span className={`text-sm font-mono text-slate-300 ${isListening ? '' : 'max-[419px]:sr-only'}`}>
             {!isListening ? 'STOPPED' : hasSignal ? 'REC' : 'NO MIC'}
           </span>
           <span className="text-xs font-mono tabular text-slate-500">{formatElapsed(elapsedMs)}</span>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Portrait phones export from the History tab: there is no room here */}
           {history.length > 0 && (
             <>
               <button
                 onClick={handleExportCsv}
-                className="max-[359px]:hidden min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                className="hidden sm:block short:block min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
               >
                 CSV
               </button>
               <button
                 onClick={handleExportJson}
-                className="max-[359px]:hidden min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                className="hidden sm:block short:block min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
               >
                 JSON
               </button>
@@ -139,20 +199,21 @@ export default function App() {
           )}
           <button
             onClick={isListening ? handleStop : handleStart}
-            className={`min-h-[44px] px-3 rounded-md whitespace-nowrap text-[11px] font-mono font-bold transition-colors ${
+            className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-md whitespace-nowrap text-xs font-mono font-bold transition-colors ${
               isListening
                 ? 'bg-red-500/20 text-red-400 border border-red-500/30'
                 : 'bg-meter-glow/20 text-meter-glow border border-meter-glow/30'
             }`}
           >
-            {isListening ? '■ STOP' : '▶ START'}
+            <Icon name={isListening ? 'stop' : 'play'} className="w-3.5 h-3.5" />
+            {isListening ? 'STOP' : 'START'}
           </button>
           <button
             onClick={handleReset}
             aria-label="Reset measurement"
-            className="min-h-[44px] min-w-[44px] px-2 rounded-md bg-meter-surface border border-meter-border text-[11px] font-mono text-slate-400 hover:text-amber-400 hover:border-amber-400/30 transition-colors"
+            className="flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md bg-meter-surface border border-meter-border text-slate-400 hover:text-amber-400 hover:border-amber-400/30 transition-colors"
           >
-            ⟲
+            <Icon name="reset" className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -173,6 +234,22 @@ export default function App() {
             </div>
             <div className="flex flex-col gap-3 min-w-0">
               <StatsBar stats={stats} isListening={isListening} />
+              <button
+                onClick={() => setTab('settings')}
+                className="flex min-h-[44px] items-center justify-between px-3 rounded-lg bg-meter-surface border border-meter-border text-sm text-slate-400"
+              >
+                <span>
+                  {settings.alarmEnabled ? `Noise alarm at ${settings.alarmThreshold} dB` : 'Noise alarm is off'}
+                </span>
+                <span className={alarmEvents.length > 0 ? 'text-red-400 font-bold' : ''}>
+                  {alarmEvents.length > 0 ? `Exceeded ${alarmEvents.length}×` : settings.alarmEnabled ? 'Not exceeded' : 'Set up'}
+                </span>
+              </button>
+              {isListening && wakeLock === 'unavailable' && (
+                <p className="text-sm text-amber-400">
+                  The screen can't be kept on here. Measuring pauses if the phone locks, so turn off auto-lock for long measurements.
+                </p>
+              )}
               <ReferenceLevels currentDb={currentDb} isListening={isListening} />
             </div>
           </div>
@@ -210,16 +287,17 @@ export default function App() {
         )}
 
         {tab === 'history' && (
-          <div className="flex flex-col fade-in h-full min-h-[200px]">
+          <div className="flex flex-col fade-in w-full max-w-2xl mx-auto">
             <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">
               Level History · {formatElapsed(elapsedMs)}
             </div>
-            <div className="flex-1 min-h-0 rounded-xl bg-meter-surface/30 border border-meter-border p-2">
+            <div className="h-[45dvh] min-h-[200px] rounded-xl bg-meter-surface/30 border border-meter-border p-2">
               <HistoryGraph
                 history={history}
                 isListening={isListening}
                 minDisplay={settings.minDisplay}
                 maxDisplay={settings.maxDisplay}
+                alarmEvents={alarmEvents}
               />
             </div>
             <div className="flex items-center justify-center gap-4 mt-2 text-[10px] font-mono text-slate-500">
@@ -232,23 +310,44 @@ export default function App() {
               <span className="flex items-center gap-1">
                 <span className="w-2 h-0.5 bg-green-500" /> Min
               </span>
+              {alarmEvents.length > 0 && (
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 bg-red-500/40" /> Alarm
+                </span>
+              )}
             </div>
             {history.length > 0 && (
               <div className="flex justify-center gap-3 mt-3 short:hidden">
                 <button
                   onClick={handleExportCsv}
-                  className="min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                  className="flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
                 >
-                  ↓ Export CSV
+                  <Icon name="download" className="w-4 h-4" /> Export CSV
                 </button>
                 <button
                   onClick={handleExportJson}
-                  className="min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
+                  className="flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg bg-meter-surface border border-meter-border text-xs font-mono text-slate-400 hover:text-meter-glow hover:border-meter-glow/30 transition-colors"
                 >
-                  ↓ Export JSON
+                  <Icon name="download" className="w-4 h-4" /> Export JSON
                 </button>
               </div>
             )}
+            {history.length >= MAX_HISTORY_SAMPLES && (
+              <p className="mt-3 text-sm text-slate-400">
+                The graph keeps the last hour. Min, max and average cover the whole measurement.
+              </p>
+            )}
+            <div className="flex flex-col gap-5 mt-4 pb-4">
+              {history.length > 0 &&
+                (isListening ? (
+                  <p className="text-sm text-slate-400 text-center">Stop the measurement to save it.</p>
+                ) : savedUpTo === lastSampleT ? (
+                  <p role="status" className="text-sm text-green-400 text-center">Measurement saved.</p>
+                ) : (
+                  <SaveSessionForm defaultName={new Date(startTs).toLocaleString()} onSave={handleSave} />
+                ))}
+              <SavedSessions sessions={sessions} onChanged={refreshSessions} />
+            </div>
           </div>
         )}
 
@@ -263,6 +362,11 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* Sits over the content, so the layout does not jump when the alarm comes and goes */}
+      <div className="relative z-10">
+        <AlarmBanner active={alarmActive} threshold={settings.alarmThreshold} />
+      </div>
 
       {/* Bottom tabs */}
       <TabBar active={tab} onChange={setTab} isListening={isListening} />

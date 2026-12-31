@@ -1,0 +1,59 @@
+import type { HistorySample } from '../types'
+
+interface ComparisonGraphProps {
+  series: { samples: HistorySample[]; color: string }[]
+  minDisplay: number
+  maxDisplay: number
+}
+
+/** Several measurements on one graph, each starting at zero elapsed time. */
+export function ComparisonGraph({ series, minDisplay, maxDisplay }: ComparisonGraphProps) {
+  const duration = Math.max(
+    1,
+    ...series.map(({ samples }) => (samples.length ? samples[samples.length - 1].t - samples[0].t : 0)),
+  )
+  const path = (samples: HistorySample[]) =>
+    samples
+      .map((s, i) => {
+        const x = ((s.t - samples[0].t) / duration) * 100
+        const db = Math.max(minDisplay, Math.min(maxDisplay, s.db))
+        const y = 100 - ((db - minDisplay) / (maxDisplay - minDisplay)) * 100
+        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`
+      })
+      .join(' ')
+
+  return (
+    <div>
+      <div className="flex h-44">
+        <div className="flex flex-col justify-between w-9 text-[11px] text-slate-400 font-mono text-right pr-1">
+          <span>{maxDisplay}</span>
+          <span>{Math.round((maxDisplay + minDisplay) / 2)}</span>
+          <span>{minDisplay}</span>
+        </div>
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="flex-1 min-w-0 h-full border-l border-slate-800 bg-black/20"
+          role="img"
+          aria-label="Levels of the two measurements over time"
+        >
+          <line x1="0" y1="50" x2="100" y2="50" stroke="#1e2530" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          {series.map(({ samples, color }) => (
+            <path
+              key={color}
+              d={path(samples)}
+              fill="none"
+              stroke={color}
+              strokeWidth="1.5"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+      </div>
+      <div className="flex justify-between ml-9 text-[11px] text-slate-400 font-mono">
+        <span>0 s</span>
+        <span>{Math.round(duration / 1000)} s</span>
+      </div>
+    </div>
+  )
+}

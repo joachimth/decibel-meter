@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { samplesToCsv, sessionToJson, formatTimestampForFile } from '../lib/export'
+import { samplesToCsv, sessionToJson, formatElapsed, formatTimestampForFile } from '../lib/export'
 import type { HistorySample, SessionRecord, MeterSettings } from '../types'
 
 const settings: MeterSettings = {
@@ -9,6 +9,9 @@ const settings: MeterSettings = {
   minDisplay: 20,
   maxDisplay: 120,
   dynamicRange: 80,
+  alarmEnabled: false,
+  alarmThreshold: 85,
+  alarmHoldSec: 3,
 }
 
 describe('samplesToCsv', () => {
@@ -56,5 +59,12 @@ describe('formatTimestampForFile', () => {
     const ts = new Date(2026, 0, 15, 14, 30, 45).getTime()
     const formatted = formatTimestampForFile(ts)
     expect(formatted).toBe('20260115_143045')
+  })
+})
+
+describe('formatElapsed', () => {
+  it('adds hours only when needed', () => {
+    expect(formatElapsed(65_000)).toBe('01:05')
+    expect(formatElapsed(3_725_000)).toBe('1:02:05')
   })
 })

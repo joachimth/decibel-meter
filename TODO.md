@@ -106,7 +106,7 @@ with GitHub Pages auto-deploy via GitHub Actions.
 - [ ] Service worker for offline use
 - [ ] Octave band analysis (1/1 and 1/3 octave)
 - [ ] Audio recording + playback
-- [ ] Session save/load to IndexedDB
+- [x] Session save/load to IndexedDB
 - [ ] Real-time noise map / location tagging
 - [ ] Dark/light theme toggle
 - [ ] Multi-language support
