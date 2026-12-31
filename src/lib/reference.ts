@@ -15,7 +15,7 @@ export const REFERENCE_LEVELS: ReferenceLevel[] = [
   { db: 60, label: 'Normal conversation', examples: 'Talking at 1m, dishwasher', color: '#eab308' },
   { db: 70, label: 'Loud', examples: 'Vacuum cleaner, busy office', color: '#eab308' },
   { db: 80, label: 'Very loud', examples: 'City traffic, alarm clock', color: '#f97316' },
-  { db: 85, label: 'Hearing damage threshold', examples: '8hr exposure limit (OSHA)', color: '#f97316' },
+  { db: 85, label: 'Hearing damage threshold', examples: '8hr exposure limit (NIOSH)', color: '#f97316' },
   { db: 90, label: 'Very loud', examples: 'Lawn mower, motorcycle', color: '#f97316' },
   { db: 100, label: 'Extremely loud', examples: 'Jackhammer, subway train', color: '#ef4444' },
   { db: 110, label: 'Dangerous', examples: 'Rock concert, car horn', color: '#ef4444' },
@@ -26,8 +26,8 @@ export const REFERENCE_LEVELS: ReferenceLevel[] = [
 
 /**
  * OSHA and NIOSH dose calculation standards.
- * OSHA: 90 dB threshold, 5 dB exchange rate
- * NIOSH: 85 dB threshold, 3 dB exchange rate
+ * OSHA: 90 dB criterion, 5 dB exchange rate
+ * NIOSH: 85 dB criterion, 3 dB exchange rate
  */
 export interface DoseStandard {
   name: string
@@ -57,35 +57,25 @@ export const DOSE_STANDARDS = [OSHA_STANDARD, NIOSH_STANDARD]
 
 /**
  * Compute noise dose percentage.
+ * Only valid for a constant level: for real sound, add up the dose of short intervals.
  * Dose = 100 * (T_actual / T_allowed) where T_allowed = maxExposure / 2^((L - criterion) / exchangeRate)
  */
 export function computeDose(
-  avgDb: number,
+  levelDb: number,
   durationHours: number,
   standard: DoseStandard,
 ): number {
-  if (avgDb < standard.threshold) return 0
+  if (levelDb < standard.threshold) return 0
   const tAllowed =
     standard.maxExposure /
-    Math.pow(2, (avgDb - standard.criterion) / standard.exchangeRate)
+    Math.pow(2, (levelDb - standard.criterion) / standard.exchangeRate)
   return (100 * durationHours) / tAllowed
 }
 
 /**
- * Compute Time-Weighted Average (TWA) for a given dose and duration.
+ * Compute the Time-Weighted Average (equivalent 8-hour level) from a dose in %.
  */
-export function computeTWA(
-  avgDb: number,
-  durationHours: number,
-  standard: DoseStandard,
-): number {
-  if (durationHours <= 0) return 0
-  // TWA = criterion + exchangeRate * log2(8 / T_allowed_at_avg)
-  // Simplified: TWA is the equivalent 8-hour level
-  const tAllowed =
-    standard.maxExposure /
-    Math.pow(2, (avgDb - standard.criterion) / standard.exchangeRate)
-  const doseFraction = durationHours / tAllowed
-  // TWA for 8 hours:
-  return standard.criterion + standard.exchangeRate * Math.log2(doseFraction * (8 / standard.maxExposure))
+export function computeTWA(dose: number, standard: DoseStandard): number {
+  if (dose <= 0) return -Infinity
+  return standard.criterion + standard.exchangeRate * Math.log2(dose / 100)
 }

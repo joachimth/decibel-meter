@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { MeterStats } from '../types'
-import { computeDose, computeTWA, DOSE_STANDARDS, type DoseStandard } from '../lib/reference'
+import { computeTWA, DOSE_STANDARDS, type DoseStandard } from '../lib/reference'
 
 interface DosimeterProps {
   stats: MeterStats
@@ -19,26 +19,13 @@ function formatDuration(ms: number): string {
 export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
   const [standard, setStandard] = useState<DoseStandard>(DOSE_STANDARDS[1]) // NIOSH default
 
-  const dose = useMemo(() => {
-    if (stats.avg === -Infinity || elapsedMs <= 0) return 0
-    const hours = elapsedMs / (1000 * 60 * 60)
-    return computeDose(stats.avg, hours, standard)
-  }, [stats.avg, elapsedMs, standard])
-
-  const twa = useMemo(() => {
-    if (stats.avg === -Infinity || elapsedMs <= 0) return 0
-    const hours = elapsedMs / (1000 * 60 * 60)
-    return computeTWA(stats.avg, hours, standard)
-  }, [stats.avg, elapsedMs, standard])
+  // Accumulated while measuring, so quiet periods never lower the dose
+  const dose = stats.doses[DOSE_STANDARDS.indexOf(standard)] ?? 0
+  const twa = computeTWA(dose, standard)
 
   const doseColor = dose >= 100 ? '#ef4444' : dose >= 50 ? '#f97316' : dose >= 25 ? '#eab308' : '#22c55e'
-  const remainingTime = useMemo(() => {
-    if (stats.avg < standard.threshold) return Infinity
-    const hours = elapsedMs / (1000 * 60 * 60)
-    if (dose <= 0) return Infinity
-    const totalFor100 = (hours / dose) * 100
-    return Math.max(0, (totalFor100 - hours) * 3600 * 1000)
-  }, [stats.avg, elapsedMs, dose, standard])
+  // At the average dose rate so far
+  const remainingTime = dose <= 0 ? Infinity : Math.max(0, elapsedMs * (100 / dose - 1))
 
   return (
     <div className="flex flex-col gap-4 w-full max-w-md mx-auto pb-4">
@@ -102,7 +89,7 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
         <div className="flex flex-col p-3 rounded-lg bg-meter-surface border border-meter-border">
           <div className="text-[11px] text-slate-500 font-mono uppercase">LAeq (avg)</div>
           <div className="text-xl font-mono tabular text-slate-200 mt-1">
-            {stats.avg === -Infinity ? '--' : stats.avg.toFixed(1) + ' dB'}
+            {stats.laeq === -Infinity ? '--' : stats.laeq.toFixed(1) + ' dB'}
           </div>
         </div>
         <div className="flex flex-col p-3 rounded-lg bg-meter-surface border border-meter-border">
@@ -140,8 +127,8 @@ export function Dosimeter({ stats, elapsedMs, isListening }: DosimeterProps) {
         {standard.name === 'OSHA'
           ? 'OSHA: 90 dB criterion, 5 dB exchange rate, 80 dB threshold. Occupational safety standard (US).'
           : 'NIOSH: 85 dB criterion, 3 dB exchange rate, 80 dB threshold. Recommended exposure limit (US).'}
-        {isListening && stats.avg > -Infinity && (
-          <> Current average: {stats.avg.toFixed(1)} dB(A).</>
+        {isListening && stats.laeq > -Infinity && (
+          <> Current average: {stats.laeq.toFixed(1)} dB(A).</>
         )}
       </div>
     </div>

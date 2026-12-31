@@ -23,15 +23,15 @@ A professional, open-source decibel meter web app. Real-time sound pressure leve
 - React 18 + TypeScript
 - Vite 5 build tool
 - Tailwind CSS 3
-- Web Audio API (AnalyserNode + custom biquad weighting filters)
+- Web Audio API (AnalyserNode + frequency-domain weighting)
 - Vitest for testing
 - GitHub Actions CI/CD to GitHub Pages
 
 ## Accuracy
 
-Phone microphone sensitivity varies by device and model. The default full-scale reference is 115 dB SPL (typical for phone mics, which clip around 110-125 dB). This app provides reliable **relative** measurements for comparing noise levels. For **absolute SPL accuracy**, calibrate against a certified sound level meter using the calibration offset in Settings. The spectrum display is scaled in the SPL domain: each frame the FFT bins are shifted so the spectrum's total energy matches the SPL reading, keeping bars and gauge consistent.
+Phone microphone sensitivity varies by device and model. The default full-scale reference is 115 dB SPL (typical for phone mics, which clip around 110-125 dB). This app provides reliable **relative** measurements for comparing noise levels. For **absolute SPL accuracy**, calibrate against a certified sound level meter using the calibration offset in Settings. The spectrum shows the weighted level of each band in dB SPL, so the bands add up to the gauge reading.
 
-The A-weighting filter follows the IEC 61672-1 standard (biquad cascade via bilinear transform).
+The A-weighting filter follows the IEC 61672-1 standard (applied to the FFT bins).
 
 ## Development
 
@@ -55,7 +55,9 @@ src/
     useAudioMeter.ts    Core audio engine: getUserMedia -> AnalyserNode -> weighting -> dB
     useLocalStorage.ts  Persisted settings
   lib/
-    db.ts               dB math, A/C/Z weighting biquads, time weighting, peak detection
+    db.ts               dB math, A/C/Z weighting, time weighting, peak level
+    spectrum.ts         FFT bins to logarithmic SPL bands
+    settings.ts         Default settings and validation
     reference.ts        Sound level reference data, OSHA/NIOSH dose calculation
     export.ts           CSV/JSON export + file download
   components/

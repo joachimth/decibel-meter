@@ -2,14 +2,13 @@ import { describe, it, expect } from 'vitest'
 import {
   rmsToDb,
   bufferRmsToDb,
+  bufferPeakToDb,
   aWeightDb,
   cWeightDb,
   zWeightDb,
   getWeightingFunc,
   weightingCorrectionFromFft,
-  spectrumShiftDb,
   TimeWeighting,
-  PeakDetector,
 } from '../lib/db'
 import type { Weighting } from '../types'
 
@@ -145,85 +144,68 @@ describe('weightingCorrectionFromFft', () => {
   })
 })
 
-describe('spectrumShiftDb', () => {
-  it('shifts bins so summed spectrum power equals the base SPL power', () => {
-    // Flat spectrum: 1024 bins each at -20 dBFS
-    const bins = new Float32Array(1024).fill(-20)
-    const baseDb = 60
-    const shift = spectrumShiftDb(bins, baseDb)
-    // Total power = 1024 * 10^-2 = 10.24 -> 10*log10 = 10.1
-    expect(shift).toBeCloseTo(baseDb - 10 * Math.log10(1024 * 0.01), 5)
-    // After shift, summed power of displayed values must equal 10^(baseDb/10)
-    const summedPower = bins.reduce((acc, dbFs) => acc + Math.pow(10, (dbFs + shift) / 10), 0)
-    expect(10 * Math.log10(summedPower)).toBeCloseTo(baseDb, 5)
-  })
-
-  it('is invariant to a constant offset added to all bins', () => {
-    const a = new Float32Array(512).fill(-40)
-    const b = new Float32Array(512).fill(-60)
-    const shiftA = spectrumShiftDb(a, 55)
-    const shiftB = spectrumShiftDb(b, 55)
-    // Shift compensates the bin offset exactly
-    expect(shiftB - shiftA).toBeCloseTo(20, 5)
-  })
-
-  it('returns 0 for non-finite base level or dead spectrum', () => {
-    const bins = new Float32Array(64).fill(-Infinity)
-    expect(spectrumShiftDb(bins, 60)).toBe(0)
-    expect(spectrumShiftDb(new Float32Array(64).fill(-20), -Infinity)).toBe(0)
-    expect(spectrumShiftDb(new Float32Array(64).fill(-20), NaN)).toBe(0)
-  })
-})
-
 describe('TimeWeighting', () => {
-  it('responds to changes in level', () => {
-    const tw = new TimeWeighting('fast', 48000)
-    const result1 = tw.process(60)
-    expect(result1).toBeCloseTo(60, 0)
+  // Feed a constant level for a number of seconds at a given frame rate
+  const run = (tw: TimeWeighting, db: number, seconds: number, fps = 60) => {
+    let out = -Infinity
+    for (let i = 0; i < Math.round(seconds * fps); i++) out = tw.process(db, 1 / fps)
+    return out
+  }
 
-    // Should track upward
-    let result = result1
-    for (let i = 0; i < 1000; i++) {
-      result = tw.process(80)
-    }
-    expect(result).toBeGreaterThan(70)
+  it('fast follows a jump in level within half a second', () => {
+    const tw = new TimeWeighting('fast')
+    run(tw, 48, 1)
+    expect(run(tw, 88, 0.5)).toBeGreaterThan(87.8)
   })
 
-  it('returns -Infinity initially when fed silence', () => {
-    const tw = new TimeWeighting('slow', 48000)
-    const result = tw.process(-Infinity)
-    expect(result).toBe(-Infinity)
+  it('decays at the IEC 61672-1 rates', () => {
+    const fast = new TimeWeighting('fast')
+    run(fast, 90, 1)
+    expect(90 - run(fast, 20, 0.5)).toBeCloseTo(17.4, 0) // 34.7 dB/s
+    const slow = new TimeWeighting('slow')
+    run(slow, 90, 1)
+    expect(90 - run(slow, 20, 1)).toBeCloseTo(4.3, 0) // 4.3 dB/s
   })
 
-  it('resets', () => {
-    const tw = new TimeWeighting('fast', 48000)
-    tw.process(80)
+  it('does not depend on the frame rate', () => {
+    const a = new TimeWeighting('slow')
+    const b = new TimeWeighting('slow')
+    a.process(50, 0)
+    b.process(50, 0)
+    expect(run(a, 80, 1, 120)).toBeCloseTo(run(b, 80, 1, 30), 5)
+  })
+
+  it('falls to -Infinity in digital silence instead of freezing', () => {
+    const tw = new TimeWeighting('fast')
+    run(tw, 60, 1)
+    expect(run(tw, -Infinity, 3)).toBe(-Infinity)
+  })
+
+  it('keeps the level when the response time changes', () => {
+    const tw = new TimeWeighting('fast')
+    run(tw, 80, 1)
+    tw.setResponseTime('slow')
+    expect(tw.process(40, 1 / 60)).toBeGreaterThan(79)
+  })
+
+  it('returns -Infinity before any signal and after reset', () => {
+    const tw = new TimeWeighting('fast')
+    expect(tw.process(-Infinity, 0.02)).toBe(-Infinity)
+    tw.process(80, 0.02)
     tw.reset()
-    const result = tw.process(-Infinity)
-    expect(result).toBe(-Infinity)
+    expect(tw.process(-Infinity, 0.02)).toBe(-Infinity)
   })
 })
 
-describe('PeakDetector', () => {
-  it('tracks the maximum', () => {
-    const pd = new PeakDetector(1000)
-    pd.process(50, 0)
-    pd.process(80, 10)
-    pd.process(60, 20)
-    expect(pd.value).toBe(80)
+describe('bufferPeakToDb', () => {
+  it('is 3 dB above the RMS level for a sine', () => {
+    const buf = Float32Array.from({ length: 4800 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * i) / 48))
+    expect(bufferPeakToDb(buf, 100) - bufferRmsToDb(buf, 100)).toBeCloseTo(3.01, 1)
   })
 
-  it('resets', () => {
-    const pd = new PeakDetector(1000)
-    pd.process(80, 0)
-    pd.reset()
-    expect(pd.value).toBe(-Infinity)
-  })
-
-  it('holds the peak value', () => {
-    const pd = new PeakDetector(1000)
-    pd.process(90, 0)
-    pd.process(50, 100)
-    expect(pd.value).toBe(90) // still 90
+  it('catches a short negative click', () => {
+    const buf = new Float32Array(1024)
+    buf[500] = -1
+    expect(bufferPeakToDb(buf, 100)).toBe(100)
   })
 })

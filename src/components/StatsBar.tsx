@@ -17,7 +17,7 @@ export function StatsBar({ stats, isListening }: StatsBarProps) {
       { label: 'MIN', value: stats.min, color: '#22c55e' },
       { label: 'AVG', value: stats.avg, color: '#00e5ff' },
       { label: 'MAX', value: stats.max, color: '#eab308' },
-      { label: 'PEAK', value: stats.peak, color: '#ef4444' },
+      { label: 'Z-PEAK', value: stats.peak, color: '#ef4444' },
     ],
     [stats],
   )

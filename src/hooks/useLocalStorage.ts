@@ -1,10 +1,14 @@
 import { useState, useEffect, useCallback } from 'react'
 
-export function useLocalStorage<T>(key: string, initial: T): [T, (v: T | ((prev: T) => T)) => void] {
+export function useLocalStorage<T>(
+  key: string,
+  initial: T,
+  parse: (stored: unknown) => T = (stored) => stored as T,
+): [T, (v: T | ((prev: T) => T)) => void] {
   const [value, setValue] = useState<T>(() => {
     try {
       const stored = localStorage.getItem(key)
-      return stored ? (JSON.parse(stored) as T) : initial
+      return stored ? parse(JSON.parse(stored)) : initial
     } catch {
       return initial
     }

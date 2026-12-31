@@ -1,10 +1,56 @@
+import { useState } from 'react'
 import type { MeterSettings, Weighting, ResponseTime } from '../types'
+import { DISPLAY_MAX, DISPLAY_MIN, DISPLAY_MIN_SPAN } from '../lib/settings'
 
 interface SettingsPanelProps {
   settings: MeterSettings
   onChange: (s: MeterSettings) => void
   onReset: () => void
   hasMicPermission: boolean
+}
+
+interface NumberFieldProps {
+  label: string
+  value: number
+  min: number
+  max: number
+  onCommit: (v: number) => void
+}
+
+/**
+ * Number input that lets the user type freely. Valid values are applied right
+ * away; anything else is clamped or reverted when the field loses focus.
+ */
+function NumberField({ label, value, min, max, onCommit }: NumberFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+
+  const handleChange = (text: string) => {
+    setDraft(text)
+    const n = Number(text)
+    if (text !== '' && Number.isInteger(n) && n >= min && n <= max) onCommit(n)
+  }
+
+  const handleBlur = () => {
+    const n = Math.round(Number(draft))
+    if (draft && Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n)))
+    setDraft(null)
+  }
+
+  return (
+    <label className="flex-1">
+      <div className="text-[11px] text-slate-500 font-mono mb-1">{label}</div>
+      <input
+        type="number"
+        inputMode="numeric"
+        value={draft ?? value}
+        min={min}
+        max={max}
+        onChange={(e) => handleChange(e.target.value)}
+        onBlur={handleBlur}
+        className="w-full min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-slate-200 font-mono text-base focus:border-meter-glow/40 outline-none"
+      />
+    </label>
+  )
 }
 
 export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProps) {
@@ -89,31 +135,21 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
       <div>
         <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">Gauge Range</div>
         <div className="flex gap-2 items-center">
-          <div className="flex-1">
-            <div className="text-[11px] text-slate-500 font-mono mb-1">Min (dB)</div>
-            <input
-              type="number"
-              value={settings.minDisplay}
-              onChange={(e) => update('minDisplay', parseInt(e.target.value) || 0)}
-              inputMode="numeric"
-              className="w-full min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-slate-200 font-mono text-base focus:border-meter-glow/40 outline-none"
-              min={0}
-              max={settings.maxDisplay - 20}
-            />
-          </div>
+          <NumberField
+            label="Min (dB)"
+            value={settings.minDisplay}
+            min={DISPLAY_MIN}
+            max={settings.maxDisplay - DISPLAY_MIN_SPAN}
+            onCommit={(v) => update('minDisplay', v)}
+          />
           <div className="text-slate-500 mt-4">—</div>
-          <div className="flex-1">
-            <div className="text-[11px] text-slate-500 font-mono mb-1">Max (dB)</div>
-            <input
-              type="number"
-              value={settings.maxDisplay}
-              onChange={(e) => update('maxDisplay', parseInt(e.target.value) || 120)}
-              inputMode="numeric"
-              className="w-full min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-slate-200 font-mono text-base focus:border-meter-glow/40 outline-none"
-              min={settings.minDisplay + 20}
-              max={160}
-            />
-          </div>
+          <NumberField
+            label="Max (dB)"
+            value={settings.maxDisplay}
+            min={settings.minDisplay + DISPLAY_MIN_SPAN}
+            max={DISPLAY_MAX}
+            onCommit={(v) => update('maxDisplay', v)}
+          />
         </div>
       </div>
 

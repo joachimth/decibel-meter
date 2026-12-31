@@ -12,10 +12,12 @@ export interface MeterSettings {
 
 export interface MeterStats {
   current: number
-  min: number
-  max: number
-  avg: number
-  peak: number
+  min: number // lowest time-weighted level
+  max: number // highest time-weighted level
+  avg: number // equivalent continuous level (Leq) in the selected weighting
+  peak: number // highest sample peak, unweighted
+  laeq: number // A-weighted Leq, used by the dosimeter
+  doses: number[] // noise dose in %, one per DOSE_STANDARDS entry
 }
 
 export interface HistorySample {

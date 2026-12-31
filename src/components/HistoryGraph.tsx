@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import type { HistorySample } from '../types'
 
+const GAP_MS = 2000
+
 interface HistoryGraphProps {
   history: HistorySample[]
   isListening: boolean
@@ -29,13 +31,27 @@ export function HistoryGraph({ history, isListening, minDisplay, maxDisplay }: H
       return { x, y, db: s.db }
     })
 
-    const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ')
-    const area = `${path} L ${width} ${height} L 0 ${height} Z`
+    // Leave a gap where nothing was measured (stopped or no signal)
+    const segments: (typeof points)[] = []
+    points.forEach((p, i) => {
+      if (i === 0 || history[i].t - history[i - 1].t > GAP_MS) segments.push([])
+      segments[segments.length - 1].push(p)
+    })
+    const lines = segments.map((seg) =>
+      seg.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' '),
+    )
+    const path = lines.join(' ')
+    const area = lines
+      .map((d, i) => {
+        const seg = segments[i]
+        return `${d} L ${seg[seg.length - 1].x.toFixed(2)} ${height} L ${seg[0].x.toFixed(2)} ${height} Z`
+      })
+      .join(' ')
 
     const validDbs = history.filter((s) => s.db > -Infinity).map((s) => s.db)
     const max = validDbs.length > 0 ? Math.max(...validDbs) : 0
     const min = validDbs.length > 0 ? Math.min(...validDbs) : 0
-    const avg = validDbs.length > 0 ? validDbs.reduce((a, b) => a + b, 0) / validDbs.length : 0
+    const avg = validDbs.length > 0 ? 10 * Math.log10(validDbs.reduce((a, b) => a + Math.pow(10, b / 10), 0) / validDbs.length) : 0
 
     return {
       pathD: path,
