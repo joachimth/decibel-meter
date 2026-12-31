@@ -58,10 +58,30 @@ export function computeBands(
   return out
 }
 
-/** Lowest level the scale starts at. Bands in a quiet room sit around 0 dB. */
+/**
+ * Bottom of the scale. It never moves, so a loud sound cannot push quiet bands
+ * out of view. Bands in a quiet room sit around 0 dB.
+ */
 export const SPECTRUM_FLOOR = -20
 const SCALE_STEP = 10
 const SCALE_HOLD_MS = 3000
+const RELEASE_DB_PER_S = 30
+
+/**
+ * Meter ballistics: bars rise at once and fall at a steady rate. A gap in the
+ * microphone signal then looks like a short dip, not a frozen or empty graph.
+ */
+export function releaseBands(
+  shown: Float32Array | null,
+  bands: Float32Array | null,
+  dt: number,
+): Float32Array {
+  const out = new Float32Array(SPECTRUM_BANDS)
+  for (let i = 0; i < SPECTRUM_BANDS; i++) {
+    out[i] = Math.max(bands?.[i] ?? -Infinity, (shown?.[i] ?? -Infinity) - RELEASE_DB_PER_S * dt)
+  }
+  return out
+}
 
 export interface SpectrumScale {
   top: number

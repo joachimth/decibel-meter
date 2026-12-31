@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bandEdge, computeBands, nextScale, SPECTRUM_BANDS } from '../lib/spectrum'
+import { bandEdge, computeBands, nextScale, releaseBands, SPECTRUM_BANDS } from '../lib/spectrum'
 import { cWeightDb } from '../lib/db'
 
 /** What AnalyserNode returns for a sine: Blackman window, then |X| / N in dB. */
@@ -82,5 +82,26 @@ describe('nextScale', () => {
 
   it('follows a change of the range setting', () => {
     expect(nextScale({ top: 60, neededAt: 0 }, bands(8), 120, 16).top).toBe(100)
+  })
+})
+
+describe('releaseBands', () => {
+  const all = (db: number) => new Float32Array(SPECTRUM_BANDS).fill(db)
+
+  it('rises at once', () => {
+    expect(releaseBands(all(20), all(70), 0.016)[5]).toBe(70)
+  })
+
+  it('falls steadily through a gap in the signal', () => {
+    expect(releaseBands(all(50), null, 0.1)[5]).toBeCloseTo(47, 3)
+    expect(releaseBands(all(50), all(-Infinity), 0.5)[5]).toBeCloseTo(35, 3)
+  })
+
+  it('stops at the current level', () => {
+    expect(releaseBands(all(50), all(49), 1)[5]).toBe(49)
+  })
+
+  it('handles the first frame without a signal', () => {
+    expect(releaseBands(null, null, 0.016)[0]).toBe(-Infinity)
   })
 })

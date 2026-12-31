@@ -39,7 +39,7 @@ export default function App() {
     hasSignal,
     currentDb,
     stats,
-    spectrumBands,
+    getSpectrumBands,
     history,
     error,
     elapsedMs,
@@ -262,14 +262,14 @@ export default function App() {
             </div>
             <div className="flex-1 min-h-0 rounded-xl bg-meter-surface/30 border border-meter-border p-2">
               <Spectrum
-                bands={spectrumBands}
+                getBands={getSpectrumBands}
                 dynamicRange={settings.dynamicRange}
                 hasSignal={hasSignal}
                 isListening={isListening}
               />
             </div>
             <div className="text-[10px] text-slate-500 mt-2 text-center font-mono short:hidden">
-              Logarithmic frequency scale · 48 bands · {settings.dynamicRange}dB dynamic range
+              Logarithmic frequency scale · 48 bands
             </div>
           </div>
         )}

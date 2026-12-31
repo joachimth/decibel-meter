@@ -17,6 +17,7 @@ const LEVEL_FFT_SIZE = 2048 // short block, so the level follows the sound
 const SPECTRUM_FFT_SIZE = 8192 // long block, to separate low frequencies
 const MAX_FRAME_GAP_S = 1 // longer gaps (locked screen, background) were not measured
 const NO_SIGNAL_AFTER_S = 3 // some microphones send pure silence between sounds
+const UI_INTERVAL_MS = 50 // measure every frame, but redraw the page 20 times a second
 const WARM_UP_MS = 200 // analyser buffers start out partly empty, which would give a false minimum
 
 const EMPTY_STATS: MeterStats = {
@@ -92,7 +93,6 @@ export function useAudioMeter(settings: MeterSettings) {
   const [hasSignal, setHasSignal] = useState(true)
   const [currentDb, setCurrentDb] = useState(-Infinity)
   const [stats, setStats] = useState<MeterStats>(EMPTY_STATS)
-  const [spectrumBands, setSpectrumBands] = useState<Float32Array | null>(null)
   const [history, setHistory] = useState<HistorySample[]>([])
   const [error, setError] = useState<string | null>(null)
   const [elapsedMs, setElapsedMs] = useState(0)
@@ -111,6 +111,7 @@ export function useAudioMeter(settings: MeterSettings) {
   const totalsRef = useRef<Totals>(newTotals())
   const lastFrameRef = useRef(0)
   const lastSignalRef = useRef(0)
+  const lastUiRef = useRef(0)
   const lastHistorySampleRef = useRef(0)
   const settingsRef = useRef(settings)
   const alarmRef = useRef(new AlarmTracker(alarmConfig(settings)))
@@ -129,7 +130,7 @@ export function useAudioMeter(settings: MeterSettings) {
     if (!graph) return
     rafRef.current = requestAnimationFrame(processFrame)
 
-    const { ctx, level, spectrum } = graph
+    const { ctx, level } = graph
     const { weighting, calibrationOffset } = settingsRef.current
     const now = performance.now()
     const dt = (now - lastFrameRef.current) / 1000
@@ -153,7 +154,6 @@ export function useAudioMeter(settings: MeterSettings) {
       graph.startedAt = now
       setCurrentDb(-Infinity)
       setAlarmActive(alarmRef.current.process(-Infinity, Date.now()))
-      setSpectrumBands(null)
       setHasSignal(false)
       return
     }
@@ -188,23 +188,20 @@ export function useAudioMeter(settings: MeterSettings) {
     }
     totals.peak = Math.max(totals.peak, bufferPeakToDb(timeBuf, fullScale))
 
-    if (!silent) {
-      // Short silence leaves the last spectrum on screen
-      spectrum.getFloatFrequencyData(spectrumFreqRef.current)
-      setSpectrumBands(computeBands(spectrumFreqRef.current, ctx.sampleRate, weighting, fullScale))
+    if (now - lastUiRef.current >= UI_INTERVAL_MS) {
+      lastUiRef.current = now
+      setCurrentDb(weightedDb)
+      setElapsedMs(totals.seconds * 1000)
+      setStats({
+        current: weightedDb,
+        min: totals.min === Infinity ? -Infinity : totals.min,
+        max: totals.max,
+        avg: leq(totals.energy, totals.seconds),
+        peak: totals.peak,
+        laeq: leq(totals.energyA, totals.seconds),
+        doses: [...totals.doses],
+      })
     }
-
-    setCurrentDb(weightedDb)
-    setElapsedMs(totals.seconds * 1000)
-    setStats({
-      current: weightedDb,
-      min: totals.min === Infinity ? -Infinity : totals.min,
-      max: totals.max,
-      avg: leq(totals.energy, totals.seconds),
-      peak: totals.peak,
-      laeq: leq(totals.energyA, totals.seconds),
-      doses: [...totals.doses],
-    })
 
     const wallNow = Date.now()
     setAlarmActive(alarmRef.current.process(weightedDb, wallNow))
@@ -228,7 +225,6 @@ export function useAudioMeter(settings: MeterSettings) {
     setAlarmEvents(alarmRef.current.events)
     setIsListening(false)
     setCurrentDb(-Infinity)
-    setSpectrumBands(null)
   }, [])
 
   /** Start measuring, or continue the current measurement. Use reset for a new one. */
@@ -309,6 +305,20 @@ export function useAudioMeter(settings: MeterSettings) {
     setElapsedMs(0)
   }, [])
 
+  /** Current level of each spectrum band, or null when nothing is measured. */
+  const getSpectrumBands = useCallback(() => {
+    const graph = graphRef.current
+    if (!graph || graph.ctx.state !== 'running') return null
+    const { weighting, calibrationOffset } = settingsRef.current
+    graph.spectrum.getFloatFrequencyData(spectrumFreqRef.current)
+    return computeBands(
+      spectrumFreqRef.current,
+      graph.ctx.sampleRate,
+      weighting,
+      DBFS_REFERENCE + calibrationOffset,
+    )
+  }, [])
+
   /** The live microphone signal, or null when stopped. */
   const getSource = useCallback(() => graphRef.current?.source ?? null, [])
 
@@ -330,7 +340,6 @@ export function useAudioMeter(settings: MeterSettings) {
     hasSignal,
     currentDb,
     stats,
-    spectrumBands,
     history,
     error,
     elapsedMs,
@@ -340,5 +349,6 @@ export function useAudioMeter(settings: MeterSettings) {
     stop,
     reset,
     getSource,
+    getSpectrumBands,
   }
 }
