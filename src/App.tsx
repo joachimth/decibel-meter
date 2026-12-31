@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from 'react'
 import { useAudioMeter } from './hooks/useAudioMeter'
+import { useReverb } from './hooks/useReverb'
 import { useLocalStorage } from './hooks/useLocalStorage'
 import type { Tab } from './types'
 import { Gauge } from './components/Gauge'
@@ -7,6 +8,7 @@ import { Spectrum } from './components/Spectrum'
 import { HistoryGraph } from './components/HistoryGraph'
 import { StatsBar } from './components/StatsBar'
 import { Dosimeter } from './components/Dosimeter'
+import { Reverb } from './components/Reverb'
 import { SettingsPanel } from './components/SettingsPanel'
 import { ReferenceLevels } from './components/ReferenceLevels'
 import { TabBar } from './components/TabBar'
@@ -44,7 +46,9 @@ export default function App() {
     start,
     stop,
     reset,
+    getSource,
   } = meter
+  const reverb = useReverb({ isListening, start, getSource })
 
   const handleStart = useCallback(() => {
     void start()
@@ -196,6 +200,12 @@ export default function App() {
         {tab === 'dosimeter' && (
           <div className="fade-in">
             <Dosimeter stats={stats} elapsedMs={elapsedMs} isListening={isListening} />
+          </div>
+        )}
+
+        {tab === 'reverb' && (
+          <div className="fade-in">
+            <Reverb reverb={reverb} />
           </div>
         )}
 

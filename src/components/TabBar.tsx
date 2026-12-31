@@ -10,6 +10,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'meter', label: 'Meter', icon: 'M' },
   { id: 'spectrum', label: 'Spectrum', icon: '∿' },
   { id: 'dosimeter', label: 'Dose', icon: '%' },
+  { id: 'reverb', label: 'Reverb', icon: '◣' },
   { id: 'history', label: 'History', icon: '◷' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
 ]

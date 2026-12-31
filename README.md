@@ -12,6 +12,7 @@ A professional, open-source decibel meter web app. Real-time sound pressure leve
 - **Frequency spectrum analyzer**: 48-band logarithmic display, 20 Hz - 20 kHz
 - **Level history graph**: time-series plot with min/max/avg overlays
 - **Noise dosimeter**: OSHA and NIOSH standards, dose %, TWA, remaining exposure time
+- **Reverberation time (RT60)**: clap or pop a balloon, results in six octave bands with averaging
 - **Calibration**: adjustable dB offset for matching a reference sound level meter
 - **Data export**: CSV and JSON download of measurement sessions
 - **Reference levels**: built-in guide from threshold of hearing to instant damage
@@ -33,6 +34,8 @@ Phone microphone sensitivity varies by device and model. The default full-scale 
 
 The A-weighting filter follows the IEC 61672-1 standard (applied to the FFT bins).
 
+Reverberation time follows the ISO 3382-2 method (octave bands, Schroeder integration, T30 or T20). It does not depend on calibration. A clap from one or two positions gives an estimate, not a certified measurement.
+
 ## Development
 
 ```bash
@@ -53,10 +56,12 @@ src/
   types.ts              TypeScript types
   hooks/
     useAudioMeter.ts    Core audio engine: getUserMedia -> AnalyserNode -> weighting -> dB
+    useReverb.ts        Records an impulse from the microphone and analyses it
     useLocalStorage.ts  Persisted settings
   lib/
     db.ts               dB math, A/C/Z weighting, time weighting, peak level
     spectrum.ts         FFT bins to logarithmic SPL bands
+    reverb.ts           Impulse detection and reverberation time (RT60)
     settings.ts         Default settings and validation
     reference.ts        Sound level reference data, OSHA/NIOSH dose calculation
     export.ts           CSV/JSON export + file download
@@ -66,6 +71,8 @@ src/
     HistoryGraph.tsx    SVG time-series line graph
     StatsBar.tsx        Min/Avg/Max/Peak readout
     Dosimeter.tsx       Noise dose calculation display
+    Reverb.tsx          Reverberation time measurement
+    DecayGraph.tsx      Decay curve of the latest impulse
     SettingsPanel.tsx   Weighting, response, calibration, range settings
     ReferenceLevels.tsx Sound level reference guide
     TabBar.tsx          Bottom tab navigation

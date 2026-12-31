@@ -38,4 +38,4 @@ export interface SessionRecord {
   settings: MeterSettings
 }
 
-export type Tab = 'meter' | 'spectrum' | 'dosimeter' | 'history' | 'settings'
+export type Tab = 'meter' | 'spectrum' | 'dosimeter' | 'reverb' | 'history' | 'settings'
