@@ -30,16 +30,32 @@ describe('computeDose', () => {
   })
 })
 
-describe('computeTWA', () => {
-  it('returns criterion for 8h at criterion level', () => {
-    const twa = computeTWA(85, 8, NIOSH_STANDARD)
-    expect(twa).toBeCloseTo(85, 0)
+describe('dose accumulated over time', () => {
+  const total = (std: typeof NIOSH_STANDARD, parts: [number, number][]) =>
+    parts.reduce((sum, [db, hours]) => sum + computeDose(db, hours, std), 0)
+
+  it('is not lowered by quiet periods', () => {
+    expect(total(NIOSH_STANDARD, [[88, 1], [50, 7]])).toBeCloseTo(25, 1)
   })
 
-  it('returns lower TWA for shorter exposure', () => {
-    const twa8 = computeTWA(90, 8, NIOSH_STANDARD)
-    const twa4 = computeTWA(90, 4, NIOSH_STANDARD)
-    expect(twa4).toBeLessThan(twa8)
+  it('adds up OSHA intervals', () => {
+    expect(total(OSHA_STANDARD, [[95, 1], [50, 7]])).toBeCloseTo(25, 1)
+  })
+})
+
+describe('computeTWA', () => {
+  it('returns criterion at 100% dose', () => {
+    expect(computeTWA(100, NIOSH_STANDARD)).toBeCloseTo(85, 5)
+    expect(computeTWA(100, OSHA_STANDARD)).toBeCloseTo(90, 5)
+  })
+
+  it('drops by the exchange rate when the dose is halved', () => {
+    expect(computeTWA(50, NIOSH_STANDARD)).toBeCloseTo(82, 5)
+    expect(computeTWA(50, OSHA_STANDARD)).toBeCloseTo(85, 5)
+  })
+
+  it('has no value without a dose', () => {
+    expect(computeTWA(0, NIOSH_STANDARD)).toBe(-Infinity)
   })
 })
 

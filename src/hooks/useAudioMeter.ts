@@ -3,287 +3,308 @@ import type { MeterSettings, MeterStats, HistorySample } from '../types'
 import {
   weightingCorrectionFromFft,
   bufferRmsToDb,
-  spectrumShiftDb,
+  bufferPeakToDb,
   TimeWeighting,
-  PeakDetector,
 } from '../lib/db'
+import { computeBands } from '../lib/spectrum'
+import { computeDose, DOSE_STANDARDS } from '../lib/reference'
 
 const DBFS_REFERENCE = 115 // dB SPL at full-scale. Phone mics clip around 110-125 dB SPL; 115 is a realistic default. User calibrates with offset.
 const HISTORY_INTERVAL_MS = 250 // sample history every 250ms
 const MAX_HISTORY_SAMPLES = 14400 // ~1 hour at 250ms interval
+const LEVEL_FFT_SIZE = 2048 // short block, so the level follows the sound
+const SPECTRUM_FFT_SIZE = 8192 // long block, to separate low frequencies
+const MAX_FRAME_GAP_S = 1 // longer gaps (locked screen, background) were not measured
+const NO_SIGNAL_AFTER_S = 1
+const WARM_UP_MS = 200 // analyser buffers start out partly empty, which would give a false minimum
 
-export interface AudioMeterState {
-  isStarted: boolean
-  isListening: boolean
-  currentDb: number
-  stats: MeterStats
-  spectrumData: Float32Array | null
-  history: HistorySample[]
-  error: string | null
-  elapsedMs: number
+const EMPTY_STATS: MeterStats = {
+  current: -Infinity,
+  min: -Infinity,
+  max: -Infinity,
+  avg: -Infinity,
+  peak: -Infinity,
+  laeq: -Infinity,
+  doses: DOSE_STANDARDS.map(() => 0),
+}
+
+/** Running totals of a measurement. Kept across stop/start until reset. */
+interface Totals {
+  seconds: number
+  energy: number // selected weighting
+  energyA: number
+  min: number
+  max: number
+  peak: number
+  doses: number[]
+}
+
+const newTotals = (): Totals => ({
+  seconds: 0,
+  energy: 0,
+  energyA: 0,
+  min: Infinity,
+  max: -Infinity,
+  peak: -Infinity,
+  doses: DOSE_STANDARDS.map(() => 0),
+})
+
+const leq = (energy: number, seconds: number) =>
+  energy > 0 && seconds > 0 ? 10 * Math.log10(energy / seconds) : -Infinity
+
+interface AudioGraph {
+  stream: MediaStream
+  ctx: AudioContext
+  level: AnalyserNode
+  spectrum: AnalyserNode
+  startedAt: number
+}
+
+function closeGraph(stream: MediaStream | null, ctx: AudioContext | null) {
+  stream?.getTracks().forEach((t) => {
+    t.onended = null
+    t.stop()
+  })
+  if (ctx) {
+    ctx.onstatechange = null
+    ctx.close().catch(() => {})
+  }
+}
+
+function describeError(err: unknown): string {
+  const name = err instanceof Error ? err.name : ''
+  if (name === 'NotAllowedError') return 'Microphone access was denied. Allow it in your browser settings and try again.'
+  if (name === 'NotFoundError') return 'No microphone was found.'
+  if (!navigator.mediaDevices) return 'This browser does not give access to the microphone. HTTPS is required.'
+  return err instanceof Error && err.message ? err.message : 'Failed to access microphone'
 }
 
 export function useAudioMeter(settings: MeterSettings) {
-  const [isStarted, setIsStarted] = useState(false)
+  const [isStarted, setIsStarted] = useState(false) // a measurement exists, running or stopped
   const [isListening, setIsListening] = useState(false)
+  const [hasSignal, setHasSignal] = useState(true)
   const [currentDb, setCurrentDb] = useState(-Infinity)
-  const [stats, setStats] = useState<MeterStats>({
-    current: -Infinity,
-    min: Infinity,
-    max: -Infinity,
-    avg: -Infinity,
-    peak: -Infinity,
-  })
-  const [spectrumData, setSpectrumData] = useState<Float32Array | null>(null)
+  const [stats, setStats] = useState<MeterStats>(EMPTY_STATS)
+  const [spectrumBands, setSpectrumBands] = useState<Float32Array | null>(null)
   const [history, setHistory] = useState<HistorySample[]>([])
   const [error, setError] = useState<string | null>(null)
   const [elapsedMs, setElapsedMs] = useState(0)
 
-  const audioContextRef = useRef<AudioContext | null>(null)
-  const analyserRef = useRef<AnalyserNode | null>(null)
-  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
+  const graphRef = useRef<AudioGraph | null>(null)
+  const startIdRef = useRef(0) // bumped by stop, so a pending start can tell it was cancelled
+  const startingRef = useRef(false)
   const rafRef = useRef<number>(0)
-  const timeDomainRef = useRef<Float32Array>(new Float32Array(2048))
-  const freqDataRef = useRef<Float32Array>(new Float32Array(1024))
-  const timeWeightingRef = useRef<TimeWeighting | null>(null)
-  const peakDetectorRef = useRef<PeakDetector | null>(null)
-  const startTsRef = useRef<number>(0)
-  const lastHistorySampleRef = useRef<number>(0)
-  const sumLinearRef = useRef<number>(0)
-  const sampleCountRef = useRef<number>(0)
-  const minRef = useRef<number>(Infinity)
-  const maxRef = useRef<number>(-Infinity)
-  const peakRef = useRef<number>(-Infinity)
+  const levelTimeRef = useRef(new Float32Array(LEVEL_FFT_SIZE))
+  const levelFreqRef = useRef(new Float32Array(LEVEL_FFT_SIZE / 2))
+  const spectrumFreqRef = useRef(new Float32Array(SPECTRUM_FFT_SIZE / 2))
+  const displayWeightingRef = useRef(new TimeWeighting(settings.responseTime))
+  const doseWeightingRef = useRef(new TimeWeighting('slow')) // OSHA and NIOSH use slow response
+  const totalsRef = useRef<Totals>(newTotals())
+  const lastFrameRef = useRef(0)
+  const lastSignalRef = useRef(0)
+  const lastHistorySampleRef = useRef(0)
   const settingsRef = useRef(settings)
-  const runningRef = useRef(false)
 
-  // Keep settings ref updated
   useEffect(() => {
     settingsRef.current = settings
-    // Update time weighting if running
-    if (audioContextRef.current && runningRef.current) {
-      timeWeightingRef.current = new TimeWeighting(
-        settings.responseTime,
-        audioContextRef.current.sampleRate,
-      )
-    }
   }, [settings])
 
+  useEffect(() => {
+    displayWeightingRef.current.setResponseTime(settings.responseTime)
+  }, [settings.responseTime])
+
   const processFrame = useCallback(() => {
-    if (!runningRef.current || !analyserRef.current) return
+    const graph = graphRef.current
+    if (!graph) return
+    rafRef.current = requestAnimationFrame(processFrame)
 
-    const analyser = analyserRef.current
-    const fqBuf = freqDataRef.current
-
-    // Get frequency data for weighting correction and spectrum display
-    analyser.getFloatFrequencyData(fqBuf as Float32Array<ArrayBuffer>)
-
-    // Base SPL from time-domain RMS (stable, correct level)
-    const tdBuf = timeDomainRef.current
-    analyser.getFloatTimeDomainData(tdBuf as Float32Array<ArrayBuffer>)
-    const fs = audioContextRef.current?.sampleRate ?? 48000
-    const baseDb = bufferRmsToDb(tdBuf, DBFS_REFERENCE)
-
-    // Apply frequency weighting as a relative correction from FFT
-    const weightCorr = weightingCorrectionFromFft(
-      fqBuf as Float32Array<ArrayBuffer>,
-      fs,
-      analyser.fftSize,
-      settingsRef.current.weighting,
-    )
-    const instantDb = baseDb + weightCorr + settingsRef.current.calibrationOffset
-
-    // Apply time weighting
-    const tw = timeWeightingRef.current
-    const weightedDb = tw ? tw.process(instantDb) : instantDb
-
-    // Peak detection
-    const pd = peakDetectorRef.current
+    const { ctx, level, spectrum } = graph
+    const { weighting, calibrationOffset } = settingsRef.current
     const now = performance.now()
-    const realNow = Date.now()
-    if (pd) {
-      const p = pd.process(weightedDb, now)
-      if (p > peakRef.current) peakRef.current = p
+    const dt = (now - lastFrameRef.current) / 1000
+    if (dt <= 0) return
+    lastFrameRef.current = now
+    if (now - graph.startedAt < WARM_UP_MS) return
+
+    const timeBuf = levelTimeRef.current
+    const freqBuf = levelFreqRef.current
+    const fullScale = DBFS_REFERENCE + calibrationOffset
+    level.getFloatTimeDomainData(timeBuf)
+    // An interrupted context keeps returning its last buffer, so ignore it
+    const baseDb = ctx.state === 'running' ? bufferRmsToDb(timeBuf, fullScale) : -Infinity
+
+    if (baseDb === -Infinity) {
+      setCurrentDb(displayWeightingRef.current.process(-Infinity, dt))
+      doseWeightingRef.current.process(-Infinity, dt)
+      setSpectrumBands(null)
+      if (now - lastSignalRef.current > NO_SIGNAL_AFTER_S * 1000) {
+        // Signal lost: start afresh when it returns
+        displayWeightingRef.current.reset()
+        doseWeightingRef.current.reset()
+        graph.startedAt = now
+        setCurrentDb(-Infinity)
+        setHasSignal(false)
+      }
+      return
     }
+    lastSignalRef.current = now
+    setHasSignal(true)
 
-    // Track min/max/sum
-    if (weightedDb > -Infinity && !isNaN(weightedDb)) {
-      if (weightedDb < minRef.current) minRef.current = weightedDb
-      if (weightedDb > maxRef.current) maxRef.current = weightedDb
-      sumLinearRef.current += Math.pow(10, weightedDb / 10)
-      sampleCountRef.current++
-    }
+    // The level comes from the time-domain RMS; frequency weighting is a
+    // relative correction from the FFT of the same block
+    level.getFloatFrequencyData(freqBuf)
+    const correction = (w: MeterSettings['weighting']) =>
+      weightingCorrectionFromFft(freqBuf, ctx.sampleRate, level.fftSize, w)
+    const instantA = baseDb + correction('A')
+    const instantDb = weighting === 'A' ? instantA : baseDb + correction(weighting)
 
-    // Update state
-    setCurrentDb(weightedDb)
+    const weightedDb = displayWeightingRef.current.process(instantDb, dt)
+    const doseDb = doseWeightingRef.current.process(instantA, dt)
 
-    // Spectrum display: shift raw dBFS bins into the SPL domain so the
-    // display scale (maxDisplay-dynamicRange .. maxDisplay) shows real signals
-    const specShift = spectrumShiftDb(
-      fqBuf as Float32Array<ArrayBuffer>,
-      baseDb + settingsRef.current.calibrationOffset,
-    )
-    const displaySpec = new Float32Array(fqBuf.length)
-    for (let i = 0; i < fqBuf.length; i++) {
-      const v = fqBuf[i]
-      displaySpec[i] = v === -Infinity || isNaN(v) ? -Infinity : v + specShift
-    }
-    setSpectrumData(displaySpec)
-
-    const elapsed = realNow - startTsRef.current
-    setElapsedMs(elapsed)
-
-    // Compute running stats
-    const avg =
-      sampleCountRef.current > 0
-        ? 10 * Math.log10(sumLinearRef.current / sampleCountRef.current)
-        : -Infinity
-
-    setStats({
-      current: weightedDb,
-      min: minRef.current === Infinity ? -Infinity : minRef.current,
-      max: maxRef.current,
-      avg,
-      peak: peakRef.current,
-    })
-
-    // History sampling
-    if (realNow - lastHistorySampleRef.current >= HISTORY_INTERVAL_MS) {
-      lastHistorySampleRef.current = realNow
-      const sample: HistorySample = { t: realNow, db: weightedDb }
-      setHistory((prev) => {
-        const next = [...prev, sample]
-        if (next.length > MAX_HISTORY_SAMPLES) {
-          return next.slice(next.length - MAX_HISTORY_SAMPLES)
-        }
-        return next
+    const totals = totalsRef.current
+    if (dt <= MAX_FRAME_GAP_S) {
+      totals.seconds += dt
+      totals.energy += Math.pow(10, instantDb / 10) * dt
+      totals.energyA += Math.pow(10, instantA / 10) * dt
+      DOSE_STANDARDS.forEach((s, i) => {
+        totals.doses[i] += computeDose(doseDb, dt / 3600, s)
       })
     }
+    if (weightedDb > -Infinity) {
+      totals.min = Math.min(totals.min, weightedDb)
+      totals.max = Math.max(totals.max, weightedDb)
+    }
+    totals.peak = Math.max(totals.peak, bufferPeakToDb(timeBuf, fullScale))
 
-    rafRef.current = requestAnimationFrame(processFrame)
+    spectrum.getFloatFrequencyData(spectrumFreqRef.current)
+    setSpectrumBands(computeBands(spectrumFreqRef.current, ctx.sampleRate, weighting, fullScale))
+
+    setCurrentDb(weightedDb)
+    setElapsedMs(totals.seconds * 1000)
+    setStats({
+      current: weightedDb,
+      min: totals.min === Infinity ? -Infinity : totals.min,
+      max: totals.max,
+      avg: leq(totals.energy, totals.seconds),
+      peak: totals.peak,
+      laeq: leq(totals.energyA, totals.seconds),
+      doses: [...totals.doses],
+    })
+
+    const wallNow = Date.now()
+    if (weightedDb > -Infinity && wallNow - lastHistorySampleRef.current >= HISTORY_INTERVAL_MS) {
+      lastHistorySampleRef.current = wallNow
+      const sample: HistorySample = { t: wallNow, db: weightedDb }
+      setHistory((prev) => [...prev, sample].slice(-MAX_HISTORY_SAMPLES))
+    }
   }, [])
 
+  /** Release the microphone. The measurement stays available. */
+  const stop = useCallback(() => {
+    startIdRef.current++
+    startingRef.current = false
+    cancelAnimationFrame(rafRef.current)
+    if (graphRef.current) closeGraph(graphRef.current.stream, graphRef.current.ctx)
+    graphRef.current = null
+    setIsListening(false)
+    setCurrentDb(-Infinity)
+    setSpectrumBands(null)
+  }, [])
+
+  /** Start measuring, or continue the current measurement. Use reset for a new one. */
   const start = useCallback(async () => {
-    if (runningRef.current) return
+    if (graphRef.current || startingRef.current) return
+    startingRef.current = true
+    const startId = ++startIdRef.current
     setError(null)
 
+    let stream: MediaStream | null = null
+    let ctx: AudioContext | null = null
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
         },
       })
-      streamRef.current = stream
+      if (startId !== startIdRef.current) return closeGraph(stream, ctx)
 
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-      const ctx = new AudioCtx()
-      audioContextRef.current = ctx
+      const audioCtx = new AudioCtx()
+      ctx = audioCtx
 
       // Resume context (needed for iOS)
-      if (ctx.state === 'suspended') {
-        await ctx.resume()
+      if (audioCtx.state === 'suspended') await audioCtx.resume()
+      if (startId !== startIdRef.current) return closeGraph(stream, ctx)
+
+      const source = audioCtx.createMediaStreamSource(stream)
+      const level = audioCtx.createAnalyser()
+      level.fftSize = LEVEL_FFT_SIZE
+      level.smoothingTimeConstant = 0
+      source.connect(level)
+      const spectrum = audioCtx.createAnalyser()
+      spectrum.fftSize = SPECTRUM_FFT_SIZE
+      spectrum.smoothingTimeConstant = 0.5
+      source.connect(spectrum)
+
+      stream.getTracks().forEach((t) => {
+        t.onended = () => {
+          stop()
+          setError('The microphone was disconnected. Press START to continue the measurement.')
+        }
+      })
+      // iOS can leave the context suspended after a call or a locked screen
+      audioCtx.onstatechange = () => {
+        if (audioCtx.state === 'suspended' && !document.hidden) audioCtx.resume().catch(() => {})
       }
 
-      const source = ctx.createMediaStreamSource(stream)
-      sourceRef.current = source
-
-      const analyser = ctx.createAnalyser()
-      analyser.fftSize = 2048
-      analyser.smoothingTimeConstant = 0.5
-      analyserRef.current = analyser
-
-      source.connect(analyser)
-
-      // Initialize processors
-      const fs = ctx.sampleRate
-      timeWeightingRef.current = new TimeWeighting(settingsRef.current.responseTime, fs)
-      peakDetectorRef.current = new PeakDetector(1000)
-
-      // Reset stats
-      minRef.current = Infinity
-      maxRef.current = -Infinity
-      peakRef.current = -Infinity
-      sumLinearRef.current = 0
-      sampleCountRef.current = 0
-      startTsRef.current = Date.now()
-      lastHistorySampleRef.current = Date.now()
-
-      setHistory([])
+      graphRef.current = { stream, ctx: audioCtx, level, spectrum, startedAt: performance.now() }
+      startingRef.current = false
+      displayWeightingRef.current.reset()
+      doseWeightingRef.current.reset()
+      lastFrameRef.current = lastSignalRef.current = performance.now()
+      setHasSignal(true)
       setIsStarted(true)
       setIsListening(true)
-      runningRef.current = true
-
       rafRef.current = requestAnimationFrame(processFrame)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to access microphone'
-      setError(msg)
-      setIsStarted(false)
-      setIsListening(false)
+      closeGraph(stream, ctx)
+      if (startId !== startIdRef.current) return
+      startingRef.current = false
+      setError(describeError(err))
     }
-  }, [processFrame])
-
-  const stop = useCallback(() => {
-    runningRef.current = false
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current)
-      rafRef.current = 0
-    }
-    if (sourceRef.current) {
-      sourceRef.current.disconnect()
-      sourceRef.current = null
-    }
-    if (analyserRef.current) {
-      analyserRef.current = null
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop())
-      streamRef.current = null
-    }
-    if (audioContextRef.current) {
-      audioContextRef.current.close().catch(() => {})
-      audioContextRef.current = null
-    }
-    setIsListening(false)
-    setIsStarted(false)
-  }, [])
+  }, [processFrame, stop])
 
   const reset = useCallback(() => {
-    minRef.current = Infinity
-    maxRef.current = -Infinity
-    peakRef.current = -Infinity
-    sumLinearRef.current = 0
-    sampleCountRef.current = 0
-    startTsRef.current = Date.now()
-    lastHistorySampleRef.current = Date.now()
+    totalsRef.current = newTotals()
+    lastHistorySampleRef.current = 0
+    displayWeightingRef.current.reset()
+    doseWeightingRef.current.reset()
     setHistory([])
-    if (timeWeightingRef.current) timeWeightingRef.current.reset()
-    if (peakDetectorRef.current) peakDetectorRef.current.reset()
+    setStats(EMPTY_STATS)
+    setElapsedMs(0)
   }, [])
 
   useEffect(() => {
-    return () => {
-      if (runningRef.current) {
-        runningRef.current = false
-        if (rafRef.current) cancelAnimationFrame(rafRef.current)
-        if (streamRef.current) {
-          streamRef.current.getTracks().forEach((t) => t.stop())
-        }
-        if (audioContextRef.current) {
-          audioContextRef.current.close().catch(() => {})
-        }
-      }
+    const onVisible = () => {
+      const ctx = graphRef.current?.ctx
+      if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {})
     }
-  }, [])
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      stop()
+    }
+  }, [stop])
 
   return {
     isStarted,
     isListening,
+    hasSignal,
     currentDb,
     stats,
-    spectrumData,
+    spectrumBands,
     history,
     error,
     elapsedMs,

@@ -141,35 +141,6 @@ export function weightingCorrectionFromFft(
 }
 
 /**
- * Compute the per-frame shift (in dB) that maps raw FFT dBFS bin values into
- * the SPL display domain, consistent with the time-domain base SPL.
- *
- * The raw getFloatFrequencyData values are dBFS per bin and (due to FFT
- * normalization + windowing) sit far below the SPL reading — typically
- * -80..-140 dBFS — so a display scaled 0..-dynamicRange shows nothing.
- *
- * We compute the total power summed over bins and shift every bin by
- * `baseDb - 10*log10(totalPower)`. After the shift, the spectrum's summed
- * power equals 10^(baseDb/10), so spectrum peaks sit ~3-6 dB under the SPL
- * gauge reading (energy is spread across bins), exactly like a real analyzer.
- *
- * @param floatFreqData - Output of AnalyserNode.getFloatFrequencyData() (dBFS)
- * @param baseDb - Time-domain base SPL (dB) for the same frame
- * @returns Shift in dB to add to every bin (0 if data is unusable)
- */
-export function spectrumShiftDb(floatFreqData: Float32Array, baseDb: number): number {
-  if (!Number.isFinite(baseDb)) return 0
-  let totalPower = 0
-  for (let i = 0; i < floatFreqData.length; i++) {
-    const dbFs = floatFreqData[i]
-    if (dbFs === -Infinity || isNaN(dbFs)) continue
-    totalPower += Math.pow(10, dbFs / 10)
-  }
-  if (totalPower <= 0) return 0
-  return baseDb - 10 * Math.log10(totalPower)
-}
-
-/**
  * Response time constants.
  * Slow: 1s time constant
  * Fast: 0.125s time constant
@@ -188,10 +159,15 @@ const TIME_CONSTANTS: Record<ResponseTime, { attack: number; release: number }> 
 export class TimeWeighting {
   private levelLin = 0
   private hasData = false
-  private attackTau: number
-  private releaseTau: number
+  private attackTau = 0
+  private releaseTau = 0
 
-  constructor(responseTime: ResponseTime, private fs: number) {
+  constructor(responseTime: ResponseTime) {
+    this.setResponseTime(responseTime)
+  }
+
+  /** Change the time constants without losing the current level. */
+  setResponseTime(responseTime: ResponseTime) {
     const tc = TIME_CONSTANTS[responseTime]
     this.attackTau = tc.attack
     this.releaseTau = tc.release
@@ -202,47 +178,36 @@ export class TimeWeighting {
     this.hasData = false
   }
 
-  process(instantDb: number): number {
-    if (instantDb === -Infinity || isNaN(instantDb)) {
-      return this.hasData ? 10 * Math.log10(Math.max(this.levelLin, 1e-12)) : -Infinity
-    }
-
-    const dt = 1 / this.fs
-    const linInst = Math.pow(10, instantDb / 10)
+  /**
+   * @param instantDb - Level of the current block
+   * @param dt - Seconds since the previous call
+   */
+  process(instantDb: number, dt: number): number {
+    // Digital silence is zero energy: the level decays instead of freezing
+    const linInst = Number.isFinite(instantDb) ? Math.pow(10, instantDb / 10) : 0
 
     if (!this.hasData) {
+      if (linInst === 0) return -Infinity
       this.levelLin = linInst
       this.hasData = true
       return instantDb
     }
 
-    const tau = instantDb > 10 * Math.log10(Math.max(this.levelLin, 1e-12)) ? this.attackTau : this.releaseTau
-    const alpha = 1 - Math.exp(-dt / tau)
-    this.levelLin = this.levelLin + alpha * (linInst - this.levelLin)
-    return 10 * Math.log10(Math.max(this.levelLin, 1e-12))
+    const tau = linInst > this.levelLin ? this.attackTau : this.releaseTau
+    this.levelLin += (1 - Math.exp(-dt / tau)) * (linInst - this.levelLin)
+    // Below 0 dB SPL there is nothing meaningful to show
+    return this.levelLin < 1 ? -Infinity : 10 * Math.log10(this.levelLin)
   }
 }
 
 /**
- * Peak detector with hold.
+ * Highest instantaneous level in a time-domain buffer (true sample peak).
  */
-export class PeakDetector {
-  private peak = -Infinity
-
-  constructor(_holdMs = 1000) {}
-
-  reset() {
-    this.peak = -Infinity
+export function bufferPeakToDb(buf: Float32Array, dbFullScale = 94): number {
+  let peak = 0
+  for (let i = 0; i < buf.length; i++) {
+    const v = Math.abs(buf[i])
+    if (v > peak) peak = v
   }
-
-  process(db: number, _timestampMs: number): number {
-    if (db > this.peak) {
-      this.peak = db
-    }
-    return this.peak
-  }
-
-  get value(): number {
-    return this.peak
-  }
+  return rmsToDb(peak, dbFullScale)
 }

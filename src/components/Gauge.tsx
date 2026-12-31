@@ -3,7 +3,7 @@ import type { MeterSettings } from '../types'
 
 interface GaugeProps {
   db: number
-  peak: number
+  max: number
   settings: MeterSettings
   isListening: boolean
 }
@@ -15,12 +15,12 @@ function dbToColor(db: number): string {
   return '#ef4444'
 }
 
-export function Gauge({ db, peak, settings, isListening }: GaugeProps) {
+export function Gauge({ db, max, settings, isListening }: GaugeProps) {
   const { minDisplay, maxDisplay } = settings
   const range = maxDisplay - minDisplay
 
   const clampedDb = Math.max(minDisplay - 10, Math.min(maxDisplay + 5, db === -Infinity ? minDisplay : db))
-  const clampedPeak = Math.max(minDisplay, Math.min(maxDisplay, peak === -Infinity ? minDisplay : peak))
+  const clampedMax = Math.max(minDisplay, Math.min(maxDisplay, max))
 
   // Arc: from -120deg to +120deg (240deg sweep)
   const startAngle = -120
@@ -33,12 +33,12 @@ export function Gauge({ db, peak, settings, isListening }: GaugeProps) {
   }
 
   const needleAngle = dbToAngle(clampedDb)
-  const peakAngle = dbToAngle(clampedPeak)
+  const maxAngle = dbToAngle(clampedMax)
 
   // Tick marks every 10 dB
   const ticks = useMemo(() => {
     const arr: { db: number; angle: number; major: boolean }[] = []
-    for (let d = minDisplay; d <= maxDisplay; d += 5) {
+    for (let d = Math.ceil(minDisplay / 5) * 5; d <= maxDisplay; d += 5) {
       arr.push({ db: d, angle: dbToAngle(d), major: d % 10 === 0 })
     }
     return arr
@@ -84,7 +84,7 @@ export function Gauge({ db, peak, settings, isListening }: GaugeProps) {
         ))}
 
         {/* Active arc up to current db */}
-        {isListening && db > -Infinity && (
+        {isListening && db > minDisplay && (
           <path
             d={describeArc(dbToAngle(minDisplay), needleAngle, 120)}
             stroke={color}
@@ -126,11 +126,11 @@ export function Gauge({ db, peak, settings, isListening }: GaugeProps) {
           )
         })}
 
-        {/* Peak marker */}
-        {isListening && peak > -Infinity && (
+        {/* Max marker */}
+        {isListening && max > -Infinity && (
           <g>
             {(() => {
-              const pos = polarToCartesian(peakAngle, 120)
+              const pos = polarToCartesian(maxAngle, 120)
               return (
                 <line
                   x1={pos.x}

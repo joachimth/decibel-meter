@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { useAudioMeter } from './hooks/useAudioMeter'
 import { useLocalStorage } from './hooks/useLocalStorage'
-import type { MeterSettings, Tab } from './types'
+import type { Tab } from './types'
 import { Gauge } from './components/Gauge'
 import { Spectrum } from './components/Spectrum'
 import { HistoryGraph } from './components/HistoryGraph'
@@ -17,15 +17,7 @@ import {
   downloadFile,
   formatTimestampForFile,
 } from './lib/export'
-
-const DEFAULT_SETTINGS: MeterSettings = {
-  weighting: 'A',
-  responseTime: 'fast',
-  calibrationOffset: 0,
-  minDisplay: 20,
-  maxDisplay: 120,
-  dynamicRange: 80,
-}
+import { DEFAULT_SETTINGS, sanitizeSettings } from './lib/settings'
 
 function formatElapsed(ms: number): string {
   const totalSec = Math.floor(ms / 1000)
@@ -36,15 +28,16 @@ function formatElapsed(ms: number): string {
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('meter')
-  const [settings, setSettings] = useLocalStorage<MeterSettings>('dbmeter-settings', DEFAULT_SETTINGS)
+  const [settings, setSettings] = useLocalStorage('dbmeter-settings', DEFAULT_SETTINGS, sanitizeSettings)
 
   const meter = useAudioMeter(settings)
   const {
     isStarted,
     isListening,
+    hasSignal,
     currentDb,
     stats,
-    spectrumData,
+    spectrumBands,
     history,
     error,
     elapsedMs,
@@ -89,8 +82,6 @@ export default function App() {
     downloadFile(json, `decibel_${formatTimestampForFile(Date.now())}.json`, 'application/json')
   }, [history, stats, settings])
 
-  const sampleRate = 48000 // default; actual comes from AudioContext but we use this for display
-
   const headerColor = useMemo(() => {
     const db = currentDb === -Infinity ? settings.minDisplay : currentDb
     if (db < 60) return '#22c55e'
@@ -99,7 +90,7 @@ export default function App() {
     return '#ef4444'
   }, [currentDb, settings.minDisplay])
 
-  if (!isStarted && !isListening) {
+  if (!isStarted) {
     return (
       <div className="h-[100dvh] overflow-y-auto no-scrollbar bg-meter-bg">
         <StartScreen onStart={handleStart} error={error} />
@@ -120,7 +111,7 @@ export default function App() {
             style={{ backgroundColor: isListening ? headerColor : '#475569' }}
           />
           <span className="text-sm font-mono text-slate-300">
-            {isListening ? 'REC' : 'STOPPED'}
+            {!isListening ? 'STOPPED' : hasSignal ? 'REC' : 'NO MIC'}
           </span>
           <span className="text-xs font-mono tabular text-slate-500">{formatElapsed(elapsedMs)}</span>
         </div>
@@ -165,10 +156,16 @@ export default function App() {
       {/* Content */}
       {/* Keyed by tab so each tab opens scrolled to the top */}
       <main key={tab} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 no-scrollbar">
+        {error && (
+          <div role="alert" className="w-full max-w-md mx-auto mb-3 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400">
+            {error}
+          </div>
+        )}
+
         {tab === 'meter' && (
           <div className="flex flex-col gap-3 w-full max-w-md mx-auto fade-in short:grid short:grid-cols-2 short:items-start short:gap-4 short:max-w-none">
             <div className="short:sticky short:top-0">
-              <Gauge db={currentDb} peak={stats.peak} settings={settings} isListening={isListening} />
+              <Gauge db={currentDb} max={stats.max} settings={settings} isListening={isListening} />
             </div>
             <div className="flex flex-col gap-3 min-w-0">
               <StatsBar stats={stats} isListening={isListening} />
@@ -184,10 +181,9 @@ export default function App() {
             </div>
             <div className="flex-1 min-h-0 rounded-xl bg-meter-surface/30 border border-meter-border p-2">
               <Spectrum
-                data={spectrumData}
-                sampleRate={sampleRate}
+                bands={spectrumBands}
                 dynamicRange={settings.dynamicRange}
-                maxDisplay={settings.maxDisplay}
+                minDisplay={settings.minDisplay}
                 isListening={isListening}
               />
             </div>

@@ -82,7 +82,7 @@ with GitHub Pages auto-deploy via GitHub Actions.
 - [x] apple-mobile-web-app meta tags (standalone mode)
 - [x] theme-color meta
 - [x] viewport-fit=cover for safe areas
-- [x] Apple touch icon (placeholder, needs generated icons)
+- [x] App icons (180px Apple touch, 192px, 512px)
 
 ### Infrastructure
 - [x] GitHub Actions workflow (lint + test + build + Pages deploy)
@@ -103,7 +103,6 @@ with GitHub Pages auto-deploy via GitHub Actions.
 
 ## Future Enhancements (not in scope for v1)
 
-- [ ] Generated app icons (192px, 512px, 180px Apple touch)
 - [ ] Service worker for offline use
 - [ ] Octave band analysis (1/1 and 1/3 octave)
 - [ ] Audio recording + playback
