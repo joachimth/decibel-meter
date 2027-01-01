@@ -1,10 +1,15 @@
 import { useState } from 'react'
-import type { MeterSettings, Weighting, ResponseTime } from '../types'
+import type { Language, MeterSettings, Weighting, ResponseTime } from '../types'
+import type { MicInfo } from '../hooks/useAudioMeter'
+import { fmt, locale, t } from '../lib/i18n'
+import { Calibrator } from './Calibrator'
+import { ConfirmButton } from './ConfirmButton'
 import {
   ALARM_HOLD_MAX,
   ALARM_HOLD_MIN,
   ALARM_MAX,
   ALARM_MIN,
+  CALIBRATION_MAX,
   DISPLAY_MAX,
   DISPLAY_MIN,
   DISPLAY_MIN_SPAN,
@@ -14,7 +19,12 @@ interface SettingsPanelProps {
   settings: MeterSettings
   onChange: (s: MeterSettings) => void
   onReset: () => void
-  hasMicPermission: boolean
+  isListening: boolean
+  mic: MicInfo | null
+  mics: { id: string; label: string }[]
+  onMic: (id: string) => void
+  start: () => Promise<boolean>
+  getEnergy: () => { seconds: number; energy: number }
 }
 
 interface NumberFieldProps {
@@ -46,7 +56,7 @@ function NumberField({ label, value, min, max, onCommit }: NumberFieldProps) {
 
   return (
     <label className="flex-1">
-      <div className="text-[11px] text-slate-500 font-mono mb-1">{label}</div>
+      <div className="text-[11px] text-slate-400 font-mono mb-1">{label}</div>
       <input
         type="number"
         inputMode="numeric"
@@ -61,13 +71,95 @@ function NumberField({ label, value, min, max, onCommit }: NumberFieldProps) {
   )
 }
 
-export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProps) {
+const HEADING = 'text-sm font-medium text-slate-300'
+
+export function SettingsPanel({
+  settings,
+  onChange,
+  onReset,
+  isListening,
+  mic,
+  mics,
+  onMic,
+  start,
+  getEnergy,
+}: SettingsPanelProps) {
   const update = <K extends keyof MeterSettings>(key: K, value: MeterSettings[K]) => {
     onChange({ ...settings, [key]: value })
   }
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-md mx-auto pb-4">
+    <div className="flex flex-col gap-6 w-full max-w-md mx-auto pb-4">
+      {/* Calibration */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <h2 className={HEADING}>{t('Calibration')}</h2>
+          <div className="text-sm font-mono text-meter-glow">
+            {settings.calibrationOffset > 0 ? '+' : ''}
+            {fmt(settings.calibrationOffset)} dB
+          </div>
+        </div>
+        {settings.calibratedMic && mic && mic.label !== settings.calibratedMic && (
+          <p role="alert" className="text-sm text-amber-400">
+            {t('Calibrated with "{a}", but now measuring with "{b}". Calibrate again.', {
+              a: settings.calibratedMic,
+              b: mic.label,
+            })}
+          </p>
+        )}
+        <Calibrator
+          weighting={settings.weighting}
+          isListening={isListening}
+          start={start}
+          getEnergy={getEnergy}
+          onCalibrate={(offset) => onChange({ ...settings, calibrationOffset: offset, calibratedMic: mic?.label ?? '' })}
+        />
+        <input
+          type="range"
+          aria-label={t('Adjust by hand')}
+          min={-CALIBRATION_MAX}
+          max={CALIBRATION_MAX}
+          step="0.1"
+          value={settings.calibrationOffset}
+          onChange={(e) => onChange({ ...settings, calibrationOffset: parseFloat(e.target.value), calibratedMic: '' })}
+          className="w-full"
+        />
+        <div className="flex justify-between text-[11px] text-slate-400 font-mono">
+          <span>-{CALIBRATION_MAX} dB</span>
+          <span>{t('Adjust by hand')}</span>
+          <span>+{CALIBRATION_MAX} dB</span>
+        </div>
+      </div>
+
+      {/* Microphone */}
+      <div className="flex flex-col gap-2">
+        <h2 className={HEADING}>{t('Microphone')}</h2>
+        {mics.length > 1 ? (
+          <select
+            aria-label={t('Microphone')}
+            value={mics.some((m) => m.id === settings.micId) ? settings.micId : (mics.find((m) => m.label === mic?.label)?.id ?? mics[0].id)}
+            onChange={(e) => onMic(e.target.value)}
+            className="w-full min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-slate-200 text-base"
+          >
+            {mics.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <p className="text-sm text-slate-400">{mic?.label || t('Shown when a measurement has been started.')}</p>
+        )}
+        {mic?.processed && (
+          <p className="text-sm text-amber-400">
+            {t('This microphone adjusts the sound itself, for example the volume. The levels can be wrong.')}
+          </p>
+        )}
+        <p className="text-[13px] text-slate-400 leading-relaxed">
+          {t("Use the phone's own microphone. Headsets and earbuds are made for speech and measure wrong.")}
+        </p>
+      </div>
+
       {/* Noise alarm */}
       <div>
         <button
@@ -76,7 +168,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
           onClick={() => update('alarmEnabled', !settings.alarmEnabled)}
           className="flex w-full min-h-[44px] items-center justify-between"
         >
-          <span className="text-xs text-slate-400 font-mono uppercase tracking-wider">Noise Alarm</span>
+          <span className={HEADING}>{t('Noise alarm')}</span>
           <span
             className={`px-3 py-1.5 rounded-lg text-sm font-mono border ${
               settings.alarmEnabled
@@ -84,20 +176,20 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
                 : 'bg-meter-surface text-slate-400 border-meter-border'
             }`}
           >
-            {settings.alarmEnabled ? 'On' : 'Off'}
+            {settings.alarmEnabled ? t('On') : t('Off')}
           </span>
         </button>
         {settings.alarmEnabled && (
           <div className="flex gap-3 mt-2">
             <NumberField
-              label={`Limit (dB ${settings.weighting})`}
+              label={t('Limit (dB {w})', { w: settings.weighting })}
               value={settings.alarmThreshold}
               min={ALARM_MIN}
               max={ALARM_MAX}
               onCommit={(v) => update('alarmThreshold', v)}
             />
             <NumberField
-              label="Seconds over limit"
+              label={t('Seconds over limit')}
               value={settings.alarmHoldSec}
               min={ALARM_HOLD_MIN}
               max={ALARM_HOLD_MAX}
@@ -105,14 +197,14 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
             />
           </div>
         )}
-        <div className="text-[11px] text-slate-500 mt-2 leading-relaxed">
-          Shows a red warning when the level stays over the limit. There is no sound, since the microphone would measure it.
+        <div className="text-[11px] text-slate-400 mt-2 leading-relaxed">
+          {t('Shows a red warning when the level stays over the limit. There is no sound, since the microphone would measure it.')}
         </div>
       </div>
 
       {/* Weighting */}
       <div>
-        <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">Frequency Weighting</div>
+        <h2 className={`${HEADING} mb-2`}>{t('Frequency weighting')}</h2>
         <div className="grid grid-cols-3 gap-2">
           {(['A', 'C', 'Z'] as Weighting[]).map((w) => (
             <button
@@ -125,8 +217,8 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
               }`}
             >
               <div className="text-base font-bold">{w}</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                {w === 'A' ? 'Human ear' : w === 'C' ? 'Flat-ish' : 'Unweighted'}
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {w === 'A' ? t('Like the ear') : w === 'C' ? t('With bass') : t('Everything')}
               </div>
             </button>
           ))}
@@ -135,7 +227,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
 
       {/* Response Time */}
       <div>
-        <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">Response Time</div>
+        <h2 className={`${HEADING} mb-2`}>{t('Response time')}</h2>
         <div className="grid grid-cols-3 gap-2">
           {(['slow', 'fast', 'impulse'] as ResponseTime[]).map((rt) => (
             <button
@@ -147,54 +239,29 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
                   : 'bg-meter-surface text-slate-400 border border-meter-border'
               }`}
             >
-              <div className="text-base font-bold capitalize">{rt}</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                {rt === 'slow' ? '1s' : rt === 'fast' ? '125ms' : '35ms/1.5s'}
+              <div className="text-base font-bold capitalize">{t(rt)}</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {rt === 'slow' ? '1 s' : rt === 'fast' ? '125 ms' : '35 ms / 1.5 s'}
               </div>
             </button>
           ))}
         </div>
       </div>
 
-      {/* Calibration */}
-      <div>
-        <div className="flex items-center justify-between">
-          <div className="text-xs text-slate-400 font-mono uppercase tracking-wider">Calibration Offset</div>
-          <div className="text-sm font-mono text-meter-glow">{settings.calibrationOffset > 0 ? '+' : ''}{settings.calibrationOffset.toFixed(1)} dB</div>
-        </div>
-        <input
-          type="range"
-          min="-20"
-          max="20"
-          step="0.5"
-          value={settings.calibrationOffset}
-          onChange={(e) => update('calibrationOffset', parseFloat(e.target.value))}
-          className="w-full"
-        />
-        <div className="flex justify-between text-[11px] text-slate-500 font-mono">
-          <span>-20 dB</span>
-          <span>0 dB</span>
-          <span>+20 dB</span>
-        </div>
-        <div className="text-[11px] text-slate-500 mt-2 leading-relaxed">
-          Adjust to match a reference SPL meter. Use a calibrated sound source (e.g. 94 dB calibrator) for best accuracy.
-        </div>
-      </div>
-
       {/* Display Range */}
       <div>
-        <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-2">Gauge Range</div>
+        <h2 className={`${HEADING} mb-2`}>{t('Scale on meter and graph')}</h2>
         <div className="flex gap-2 items-center">
           <NumberField
-            label="Min (dB)"
+            label={t('From (dB)')}
             value={settings.minDisplay}
             min={DISPLAY_MIN}
             max={settings.maxDisplay - DISPLAY_MIN_SPAN}
             onCommit={(v) => update('minDisplay', v)}
           />
-          <div className="text-slate-500 mt-4">—</div>
+          <div className="text-slate-400 mt-4">—</div>
           <NumberField
-            label="Max (dB)"
+            label={t('To (dB)')}
             value={settings.maxDisplay}
             min={settings.minDisplay + DISPLAY_MIN_SPAN}
             max={DISPLAY_MAX}
@@ -206,7 +273,7 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
       {/* Spectrum Range */}
       <div>
         <div className="flex items-center justify-between">
-          <div className="text-xs text-slate-400 font-mono uppercase tracking-wider">Spectrum Dynamic Range</div>
+          <h2 className={HEADING}>{t('Height of the spectrum')}</h2>
           <div className="text-sm font-mono text-meter-glow">{settings.dynamicRange} dB</div>
         </div>
         <input
@@ -218,24 +285,52 @@ export function SettingsPanel({ settings, onChange, onReset }: SettingsPanelProp
           onChange={(e) => update('dynamicRange', parseInt(e.target.value))}
           className="w-full"
         />
-        <div className="flex justify-between text-[11px] text-slate-500 font-mono">
+        <div className="flex justify-between text-[11px] text-slate-400 font-mono">
           <span>40 dB</span>
           <span>120 dB</span>
         </div>
       </div>
 
-      {/* Reset */}
-      <button
-        onClick={onReset}
-        className="py-3 rounded-lg bg-meter-surface border border-meter-border text-slate-400 text-sm font-mono hover:border-red-500/30 hover:text-red-400 transition-colors"
-      >
-        Reset all settings to defaults
-      </button>
+      {/* Language */}
+      <div>
+        <h2 className={`${HEADING} mb-2`}>{t('Language')}</h2>
+        <div className="grid grid-cols-3 gap-2">
+          {(['auto', 'da', 'en'] as Language[]).map((l) => (
+            <button
+              key={l}
+              onClick={() => update('language', l)}
+              aria-pressed={settings.language === l}
+              className={`min-h-[44px] rounded-lg text-sm border ${
+                settings.language === l
+                  ? 'bg-meter-glow/20 text-meter-glow border-meter-glow/40'
+                  : 'bg-meter-surface text-slate-400 border-meter-border'
+              }`}
+            >
+              {l === 'auto' ? t('Automatic') : l === 'da' ? 'Dansk' : 'English'}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      {/* Info */}
-      <div className="p-3 rounded-lg bg-meter-surface/50 border border-meter-border/50 text-[11px] text-slate-500 leading-relaxed">
-        <div className="font-mono text-slate-400 mb-1">About accuracy</div>
-        Phone microphone sensitivity varies by device. This app provides relative measurements suitable for comparing noise levels. For absolute SPL accuracy, calibrate against a certified sound level meter. The A-weighting filter follows IEC 61672-1.
+      <ConfirmButton
+        ask
+        onConfirm={onReset}
+        className="min-h-[44px] rounded-lg bg-meter-surface border border-meter-border text-slate-400 text-sm transition-colors"
+      >
+        {t('Reset settings and calibration')}
+      </ConfirmButton>
+
+      <div className="text-[13px] text-slate-400 leading-relaxed">
+        <h2 className={`${HEADING} mb-1`}>{t('How accurate is it?')}</h2>
+        <p>
+          {t('The calculations follow the standard for sound level meters (IEC 61672-1). The microphone is the weak link: without calibration the level can be 5 to 10 dB off. Comparing two places or times with the same phone is much more reliable.')}
+        </p>
+        <p className="mt-2">
+          {t('Very quiet rooms (below about 30 dB) and very loud sound (above about 110 dB) are beyond most phones.')}
+        </p>
+        <p className="mt-3 font-mono text-[11px]">
+          Version {__APP_VERSION__} · {new Date(`${__BUILD_DATE__}Z`).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
+        </p>
       </div>
     </div>
   )

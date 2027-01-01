@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '../lib/settings'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, it, expect } from 'vitest'
@@ -27,17 +28,7 @@ function session(id: string, startTs: number): SavedSession {
     peak: 61,
     elapsedMs: 500,
     alarmEvents: [],
-    settings: {
-      weighting: 'A',
-      responseTime: 'fast',
-      calibrationOffset: 0,
-      minDisplay: 20,
-      maxDisplay: 120,
-      dynamicRange: 80,
-      alarmEnabled: false,
-      alarmThreshold: 85,
-      alarmHoldSec: 3,
-    },
+    settings: DEFAULT_SETTINGS,
   }
 }
 

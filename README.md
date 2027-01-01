@@ -6,28 +6,28 @@ A professional, open-source decibel meter web app. Real-time sound pressure leve
 
 ## Features
 
-- **Real-time SPL meter** with analog-style gauge and digital readout
-- **Frequency weighting**: A-weighting (human ear), C-weighting (high SPL), Z-weighting (flat)
-- **Response time**: Slow (1s), Fast (125ms), Impulse (35ms rise / 1.5s decay)
-- **Frequency spectrum analyzer**: 48-band logarithmic display, 20 Hz - 20 kHz
-- **Level history graph**: time-series plot with min/max/avg overlays
-- **Noise dosimeter**: OSHA and NIOSH standards, dose %, TWA, remaining exposure time
+- **Every sample counts**: audio runs gap-free through time-domain A, C and Z filters in step with IEC 61672-1, so short sounds between screen updates are not missed
+- **A, C and Z with fast, slow and impulse response, all measured at once**: switch during or after a measurement and every figure follows
+- **Key figures**: Leq, min, max, LCpeak, Leq of the last minute, L10, L50, L90
+- **Spectrum**: third-octave bands 20 Hz - 20 kHz with peak marks, exact frequency of the clearest tone, and a view over time
+- **Noise dose**: EU/Denmark (2003/10/EC), NIOSH and OSHA, with 8-hour projection and time left
+- **Level graph** of the whole measurement, however long, with a readout where you touch it
+- **Calibration helper**: compare with a real meter for 10 seconds and type its reading. Warns when another microphone is used
+- **Overload and signal warnings**: says so when the microphone clips, is processed by the device, or goes silent
 - **Reverberation time (RT60)**: clap or pop a balloon, results in six octave bands with averaging
-- **Calibration**: adjustable dB offset for matching a reference sound level meter
-- **Data export**: CSV and JSON download of measurement sessions
-- **Saved measurements**: name, reopen, export and compare measurements, stored on the device
-- **Noise alarm**: on-screen warning over a chosen level, with exceedances counted and marked on the graph
-- **Screen stays on** while measuring, where the browser supports it
-- **Reference levels**: built-in guide from threshold of hearing to instant damage
-- **PWA support**: installable on iPhone/iPad via Add to Home Screen
-- **Privacy**: audio is processed entirely on-device. No data leaves your device.
+- **Saved measurements**: name, reopen, compare and share, stored on the device. Long measurements are backed up as they run
+- **Sharing**: report as a picture, CSV (Danish spreadsheets get `;` and decimal commas) and JSON
+- **Noise alarm**: on-screen warning over a chosen level, marked on the graph
+- **Danish and English**
+- **Works offline** and installs on the home screen
+- **Privacy**: audio is processed on the device and never recorded or sent
 
 ## Tech Stack
 
 - React 18 + TypeScript
 - Vite 5 build tool
 - Tailwind CSS 3
-- Web Audio API (AnalyserNode + frequency-domain weighting)
+- Web Audio API (AudioWorklet for gap-free samples, measuring code in plain TypeScript)
 - Vitest for testing
 - GitHub Actions CI/CD to GitHub Pages
 
@@ -35,7 +35,7 @@ A professional, open-source decibel meter web app. Real-time sound pressure leve
 
 Phone microphone sensitivity varies by device and model. The default full-scale reference is 115 dB SPL (typical for phone mics, which clip around 110-125 dB). This app provides reliable **relative** measurements for comparing noise levels. For **absolute SPL accuracy**, calibrate against a certified sound level meter using the calibration offset in Settings. The spectrum shows the weighted level of each band in dB SPL, so the bands add up to the gauge reading.
 
-The A-weighting filter follows the IEC 61672-1 standard (applied to the FFT bins).
+Tests check the A and C filters against the class 1 limits of IEC 61672-1 at 44.1 and 48 kHz, and the fast and slow response against its tone bursts. That covers the calculations only: the microphone decides the real accuracy, and the app is not an approved sound level meter.
 
 Reverberation time follows the ISO 3382-2 method (octave bands, Schroeder integration, T30 or T20). It does not depend on calibration. A clap from one or two positions gives an estimate, not a certified measurement.
 
@@ -58,24 +58,31 @@ src/
   index.css             Tailwind + custom styles
   types.ts              TypeScript types
   hooks/
-    useAudioMeter.ts    Core audio engine: getUserMedia -> AnalyserNode -> weighting -> dB
+    useAudioMeter.ts    Microphone -> AudioWorklet -> engine and spectrum -> React state
     useReverb.ts        Records an impulse from the microphone and analyses it
     useLocalStorage.ts  Persisted settings
   lib/
-    db.ts               dB math, A/C/Z weighting, time weighting, peak level
-    spectrum.ts         FFT bins to logarithmic SPL bands
+    engine.ts           Levels, Leq, percentiles, dose and the level log
+    filters.ts          Time-domain A/C/Z weighting
+    db.ts               Exact A/C/Z curves, used for the spectrum
+    fft.ts              Power spectrum
+    spectrum.ts         Third-octave bands, tone finder, meter ballistics
+    series.ts           Reduces long measurements for drawing
+    report.ts           Report picture
+    i18n.ts, da.ts      Language and Danish texts
     reverb.ts           Impulse detection and reverberation time (RT60)
     settings.ts         Default settings and validation
-    reference.ts        Sound level reference data, OSHA/NIOSH dose calculation
-    export.ts           CSV/JSON export + file download
+    reference.ts        Sound level reference data, EU/NIOSH/OSHA dose calculation
+    export.ts           CSV/JSON export, share sheet or download
   components/
     Gauge.tsx           Analog SVG gauge with needle, arc, ticks
-    Spectrum.tsx        Logarithmic FFT bar display
+    Spectrum.tsx        Third-octave bars and view over time
     HistoryGraph.tsx    SVG time-series line graph
-    StatsBar.tsx        Min/Avg/Max/Peak readout
+    StatsBar.tsx        Key figures with explanations
     Dosimeter.tsx       Noise dose calculation display
     Reverb.tsx          Reverberation time measurement
     DecayGraph.tsx      Decay curve of the latest impulse
+    Calibrator.tsx      Comparison with a real meter
     SettingsPanel.tsx   Weighting, response, calibration, range settings
     ReferenceLevels.tsx Sound level reference guide
     TabBar.tsx          Bottom tab navigation

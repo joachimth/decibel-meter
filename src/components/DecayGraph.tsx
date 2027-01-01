@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react'
 import type { ReverbBand } from '../lib/reverb'
+import { fmt, t } from '../lib/i18n'
 
 const FLOOR_DB = -60
 const W = 320
@@ -30,15 +31,15 @@ export function DecayGraph({ band }: { band: ReverbBand }) {
   return (
     <div>
       <div className="flex justify-between text-[11px] font-mono text-slate-400 mb-1">
-        <span>Decay of the latest clap</span>
-        <span className="tabular">{hover ? `${hover.db.toFixed(0)} dB at ${hover.t.toFixed(2)} s` : ''}</span>
+        <span>{t('Decay of the latest clap')}</span>
+        <span className="tabular">{hover ? t('{db} dB at {s} s', { db: fmt(hover.db, 0), s: fmt(hover.t, 2) }) : ''}</span>
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
         style={{ touchAction: 'pan-y' }}
         role="img"
-        aria-label="Sound level over time after the clap"
+        aria-label={t('Sound level over time after the clap')}
         onPointerMove={onPointer}
         onPointerDown={onPointer}
         onPointerLeave={() => setHoverT(null)}
@@ -61,7 +62,7 @@ export function DecayGraph({ band }: { band: ReverbBand }) {
             fill="#94a3b8"
             className="font-mono"
           >
-            {(f * tMax).toFixed(2)} s
+            {fmt(f * tMax, 2)} s
           </text>
         ))}
         <path

@@ -1,26 +1,31 @@
 import type { SessionRecord, HistorySample, MeterSettings } from '../types'
 
 /**
- * Convert session samples to CSV format.
+ * Convert session samples to CSV format. Danish spreadsheets expect semicolons
+ * and decimal commas, and would otherwise read 62.3 as a date or as text.
  */
-export function samplesToCsv(samples: HistorySample[], settings: MeterSettings): string {
+export function samplesToCsv(samples: HistorySample[], settings: MeterSettings, danish = false): string {
+  const sep = danish ? ';' : ','
+  const num = (v: number) => (danish ? String(v).replace('.', ',') : String(v))
   const header = [
     'timestamp_iso',
     'timestamp_ms',
     'level_db',
+    'max_db',
     'weighting',
     'response_time',
     'calibration_offset_db',
-  ].join(',')
-
-  const rows = samples.map((s) => {
-    const iso = new Date(s.t).toISOString()
-    return [iso, s.t, s.db.toFixed(1), settings.weighting, settings.responseTime, settings.calibrationOffset].join(
-      ',',
-    )
-  })
-
-  return [header, ...rows].join('\n')
+  ]
+  const rows = samples.map((s) => [
+    new Date(s.t).toISOString(),
+    s.t,
+    num(Number(s.db.toFixed(1))),
+    s.max === undefined ? '' : num(Number(s.max.toFixed(1))),
+    settings.weighting,
+    settings.responseTime,
+    num(settings.calibrationOffset),
+  ])
+  return [header, ...rows].map((r) => r.join(sep)).join('\n')
 }
 
 /**
@@ -31,7 +36,7 @@ export function sessionToJson(record: SessionRecord): string {
     {
       ...record,
       exportedAt: new Date().toISOString(),
-      appVersion: '1.0.0',
+      appVersion: __APP_VERSION__,
     },
     null,
     2,
@@ -39,11 +44,20 @@ export function sessionToJson(record: SessionRecord): string {
 }
 
 /**
- * Trigger a file download in the browser.
+ * Hand a file to the user. Phones get the share sheet, because an app on the
+ * home screen has no downloads; computers get a normal download.
  */
-export function downloadFile(content: string, filename: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType })
-  const url = URL.createObjectURL(blob)
+export async function deliverFile(content: string | Blob, filename: string, mimeType: string): Promise<void> {
+  const file = new File([content], filename, { type: mimeType })
+  const isPhone = window.matchMedia?.('(pointer: coarse)').matches
+  if (isPhone && navigator.canShare?.({ files: [file] })) {
+    try {
+      return await navigator.share({ files: [file] })
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return // the user closed the share sheet
+    }
+  }
+  const url = URL.createObjectURL(file)
   const a = document.createElement('a')
   a.href = url
   a.download = filename

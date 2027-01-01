@@ -1,62 +1,115 @@
 import type { Weighting } from '../types'
 import { getWeightingFunc } from './db'
+import { PowerSpectrum } from './fft'
 
-export const SPECTRUM_BANDS = 48
-export const SPECTRUM_MIN_FREQ = 20
-export const SPECTRUM_MAX_FREQ = 20000
-
-/**
- * AnalyserNode applies a Blackman window (mean square 0.3046) and reports
- * one-sided magnitudes. This turns summed bin power into signal mean square.
- */
-const BIN_POWER_TO_MEAN_SQUARE = 2 / 0.3046
+/** Third-octave bands as in IEC 61260, 20 Hz to 20 kHz. */
+export const BAND_LABELS = [
+  20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150,
+  4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000,
+]
+export const SPECTRUM_BANDS = BAND_LABELS.length
 
 /** Lower edge of a band. Edge `SPECTRUM_BANDS` is the top of the display. */
 export function bandEdge(i: number): number {
-  return SPECTRUM_MIN_FREQ * Math.pow(SPECTRUM_MAX_FREQ / SPECTRUM_MIN_FREQ, i / SPECTRUM_BANDS)
+  return 1000 * Math.pow(10, (i - 17) / 10 - 0.05)
 }
 
-/**
- * Sum FFT power into logarithmic bands and return the level of each band in dB SPL.
- *
- * Each bin's power is spread evenly over the bin's width, so bands narrower
- * than a bin get their share and no energy is counted twice. The bands
- * therefore add up to the overall level. Bands above Nyquist are -Infinity.
- *
- * @param floatFreqData - Output of AnalyserNode.getFloatFrequencyData() (dBFS)
- * @param sampleRate - Actual AudioContext sample rate
- * @param offsetDb - dB SPL at RMS 1.0, including calibration
- */
-export function computeBands(
-  floatFreqData: Float32Array,
-  sampleRate: number,
-  weighting: Weighting,
-  offsetDb: number,
-): Float32Array {
-  const binWidth = sampleRate / 2 / floatFreqData.length
-  const weightDb = getWeightingFunc(weighting)
-  const out = new Float32Array(SPECTRUM_BANDS)
+const LONG_FFT = 16384 // separates the low bands
+const SHORT_FFT = 4096 // follows quick sounds in the high bands
+const SPLIT_BAND = 15 // 630 Hz and up use the short block
 
-  for (let i = 0; i < SPECTRUM_BANDS; i++) {
-    const lo = bandEdge(i) / binWidth
-    const hi = bandEdge(i + 1) / binWidth
-    const first = Math.round(lo)
-    const last = Math.min(floatFreqData.length - 1, Math.round(hi))
-    let power = 0
-    for (let b = first; b <= last; b++) {
-      const share = Math.min(hi, b + 0.5) - Math.max(lo, b - 0.5)
-      const db = floatFreqData[b]
-      if (share <= 0 || !Number.isFinite(db)) continue
-      power += share * Math.pow(10, db / 10)
+export interface Tone {
+  freq: number
+  db: number
+}
+
+export class SpectrumAnalyser {
+  private ring = new Float32Array(LONG_FFT)
+  private pos = 0
+  private long = new PowerSpectrum(LONG_FFT)
+  private short = new PowerSpectrum(SHORT_FFT)
+  private stale = true
+
+  constructor(private readonly sampleRate: number) {}
+
+  push(samples: Float32Array): void {
+    for (let i = 0; i < samples.length; i++) {
+      this.ring[this.pos] = samples[i]
+      this.pos = (this.pos + 1) % LONG_FFT
     }
-    const center = Math.sqrt(bandEdge(i) * bandEdge(i + 1))
-    out[i] =
-      power > 0
-        ? 10 * Math.log10(power * BIN_POWER_TO_MEAN_SQUARE) + offsetDb + weightDb(center)
-        : -Infinity
+    this.stale = true
   }
-  return out
+
+  private update(): void {
+    if (!this.stale) return
+    this.long.compute(this.ring, this.pos)
+    this.short.compute(this.ring, this.pos)
+    this.stale = false
+  }
+
+  /**
+   * Weighted level of each band in dB. Each bin is spread evenly over its
+   * width, so no energy is counted twice and the bands add up to the overall
+   * level. Bands above Nyquist are -Infinity.
+   */
+  bands(weighting: Weighting, offsetDb: number): Float32Array {
+    this.update()
+    const weightDb = getWeightingFunc(weighting)
+    const out = new Float32Array(SPECTRUM_BANDS)
+    for (let i = 0; i < SPECTRUM_BANDS; i++) {
+      const { bins, size } = i < SPLIT_BAND ? this.long : this.short
+      const width = this.sampleRate / size
+      const lo = bandEdge(i) / width
+      const hi = bandEdge(i + 1) / width
+      let power = 0
+      for (let b = Math.max(1, Math.round(lo)); b <= Math.min(bins.length - 1, Math.round(hi)); b++) {
+        const share = Math.min(hi, b + 0.5) - Math.max(lo, b - 0.5)
+        if (share > 0) power += share * bins[b] * Math.pow(10, weightDb(b * width) / 10)
+      }
+      out[i] = power > 0 ? 10 * Math.log10(power) + offsetDb : -Infinity
+    }
+    return out
+  }
+
+  /** The strongest single frequency, or null when the sound has no clear tone. */
+  tone(weighting: Weighting, offsetDb: number): Tone | null {
+    this.update()
+    const { bins, size } = this.long
+    const width = this.sampleRate / size
+    const weightDb = getWeightingFunc(weighting)
+    const weighted = (b: number) => bins[b] * Math.pow(10, weightDb(b * width) / 10)
+    const last = Math.min(bins.length - 3, Math.floor(20000 / width))
+    let best = 0
+    let bestPower = 0
+    for (let b = Math.ceil(20 / width); b <= last; b++) {
+      const p = weighted(b)
+      if (p > bestPower) {
+        best = b
+        bestPower = p
+      }
+    }
+    if (best < 3) return null
+
+    // A tone stands well above the sound right around it
+    const reach = Math.max(8, Math.round(best * 0.1))
+    let around = 0
+    let count = 0
+    for (let b = Math.max(1, best - reach); b <= Math.min(last, best + reach); b++) {
+      if (Math.abs(b - best) <= 3) continue
+      around += bins[b]
+      count++
+    }
+    if (count === 0 || bins[best] < TONE_RATIO * (around / count)) return null
+
+    const [l, m, r] = [best - 1, best, best + 1].map((b) => Math.log(bins[b] + 1e-30))
+    const shift = l - 2 * m + r === 0 ? 0 : (0.5 * (l - r)) / (l - 2 * m + r)
+    let power = 0
+    for (let b = best - 2; b <= best + 2; b++) power += weighted(b)
+    return { freq: (best + shift) * width, db: 10 * Math.log10(power) + offsetDb }
+  }
 }
+
+const TONE_RATIO = 30 // about 15 dB
 
 /**
  * Bottom of the scale. It never moves, so a loud sound cannot push quiet bands
@@ -66,6 +119,7 @@ export const SPECTRUM_FLOOR = -20
 const SCALE_STEP = 10
 const SCALE_HOLD_MS = 3000
 const RELEASE_DB_PER_S = 30
+const PEAK_HOLD_S = 2
 
 /**
  * Meter ballistics: bars rise at once and fall at a steady rate. A gap in the
@@ -81,6 +135,27 @@ export function releaseBands(
     out[i] = Math.max(bands?.[i] ?? -Infinity, (shown?.[i] ?? -Infinity) - RELEASE_DB_PER_S * dt)
   }
   return out
+}
+
+export interface BandPeaks {
+  db: Float32Array
+  age: Float32Array // seconds
+}
+
+/** Marks that stay at the highest level of each band for a moment, then fall. */
+export function holdPeaks(prev: BandPeaks | null, shown: Float32Array, dt: number): BandPeaks {
+  const db = new Float32Array(SPECTRUM_BANDS)
+  const age = new Float32Array(SPECTRUM_BANDS)
+  for (let i = 0; i < SPECTRUM_BANDS; i++) {
+    const held = prev?.db[i] ?? -Infinity
+    age[i] = (prev?.age[i] ?? 0) + dt
+    db[i] = age[i] > PEAK_HOLD_S ? held - RELEASE_DB_PER_S * dt : held
+    if (shown[i] >= db[i]) {
+      db[i] = shown[i]
+      age[i] = 0
+    }
+  }
+  return { db, age }
 }
 
 export interface SpectrumScale {

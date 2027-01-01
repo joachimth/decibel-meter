@@ -103,12 +103,12 @@ with GitHub Pages auto-deploy via GitHub Actions.
 
 ## Future Enhancements (not in scope for v1)
 
-- [ ] Service worker for offline use
-- [ ] Octave band analysis (1/1 and 1/3 octave)
+- [x] Service worker for offline use
+- [x] Third-octave band analysis
 - [ ] Audio recording + playback
 - [x] Session save/load to IndexedDB
 - [ ] Real-time noise map / location tagging
 - [ ] Dark/light theme toggle
-- [ ] Multi-language support
-- [ ] Leq (equivalent continuous level) over configurable periods
-- [ ] Percentile statistics (L10, L50, L90)
+- [x] Multi-language support
+- [x] Leq (equivalent continuous level) for the last minute
+- [x] Percentile statistics (L10, L50, L90)

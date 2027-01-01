@@ -1,4 +1,5 @@
 import { Icon, type IconName } from './Icon'
+import { t } from '../lib/i18n'
 
 interface StartScreenProps {
   onStart: () => void
@@ -31,17 +32,17 @@ export function StartScreen({ onStart, error, onShowSaved }: StartScreenProps) {
       </div>
 
       <div className="text-center">
-        <h1 className="text-2xl font-bold text-slate-100">Decibel Meter</h1>
-        <p className="text-sm text-slate-500 mt-1">Professional sound level measurement</p>
+        <h1 className="text-2xl font-bold text-slate-100">{t('Decibel Meter')}</h1>
+        <p className="text-sm text-slate-400 mt-1">{t('Sound level, frequencies, noise dose and reverberation')}</p>
       </div>
 
       {/* Features */}
       <div className="flex flex-col gap-2 w-full max-w-xs short:col-start-2 short:row-start-1 short:row-span-4">
         {([
-          { icon: 'meter', text: 'Real-time SPL meter with A/C/Z weighting' },
-          { icon: 'spectrum', text: 'Frequency spectrum analyzer (20Hz - 20kHz)' },
-          { icon: 'dose', text: 'Noise dosimeter (OSHA / NIOSH)' },
-          { icon: 'download', text: 'Export measurement data as CSV / JSON' },
+          { icon: 'meter', text: t('Measures every moment of the sound in A, C and Z') },
+          { icon: 'spectrum', text: t('Shows which frequencies and tones you hear') },
+          { icon: 'dose', text: t('Compares with noise limits in the EU and the US') },
+          { icon: 'download', text: t('Saves, compares and shares your measurements') },
         ] satisfies { icon: IconName; text: string }[]).map((f, i) => (
           <div key={i} className="flex items-center gap-3 p-2.5 rounded-lg bg-meter-surface/50 border border-meter-border/50">
             <Icon name={f.icon} className="w-5 h-5 text-meter-glow" />
@@ -62,7 +63,7 @@ export function StartScreen({ onStart, error, onShowSaved }: StartScreenProps) {
         style={{ boxShadow: '0 0 30px rgba(0, 229, 255, 0.3)' }}
       >
         <Icon name="play" className="w-4 h-4 mr-2 -mt-0.5" />
-        START MEASURING
+        {t('START MEASURING')}
       </button>
 
       {onShowSaved && (
@@ -70,12 +71,12 @@ export function StartScreen({ onStart, error, onShowSaved }: StartScreenProps) {
           onClick={onShowSaved}
           className="min-h-[44px] px-5 rounded-lg bg-meter-surface border border-meter-border text-sm font-mono text-slate-300"
         >
-          Saved measurements
+          {t('Saved measurements')}
         </button>
       )}
 
-      <div className="text-[11px] text-slate-500 text-center max-w-xs leading-relaxed">
-        Tap to grant microphone access. iOS requires HTTPS (this site is). Your audio never leaves your device.
+      <div className="text-[11px] text-slate-400 text-center max-w-xs leading-relaxed">
+        {t('The app asks for the microphone. The sound is never recorded or sent anywhere.')}
       </div>
     </div>
   )
