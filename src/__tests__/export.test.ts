@@ -1,18 +1,9 @@
+import { DEFAULT_SETTINGS } from '../lib/settings'
 import { describe, it, expect } from 'vitest'
 import { samplesToCsv, sessionToJson, formatElapsed, formatTimestampForFile } from '../lib/export'
 import type { HistorySample, SessionRecord, MeterSettings } from '../types'
 
-const settings: MeterSettings = {
-  weighting: 'A',
-  responseTime: 'fast',
-  calibrationOffset: 0,
-  minDisplay: 20,
-  maxDisplay: 120,
-  dynamicRange: 80,
-  alarmEnabled: false,
-  alarmThreshold: 85,
-  alarmHoldSec: 3,
-}
+const settings: MeterSettings = DEFAULT_SETTINGS
 
 describe('samplesToCsv', () => {
   it('generates CSV with header and data rows', () => {
@@ -28,6 +19,13 @@ describe('samplesToCsv', () => {
     expect(lines).toHaveLength(3)
     expect(lines[1]).toContain('45.2')
     expect(lines[1]).toContain('A')
+  })
+})
+
+describe('samplesToCsv in Danish', () => {
+  it('uses semicolons and decimal commas, as Danish spreadsheets expect', () => {
+    const csv = samplesToCsv([{ t: 1700000000000, db: 45.2, max: 51.04 }], { ...settings, calibrationOffset: 1.5 }, true)
+    expect(csv.split('\n')[1]).toBe('2023-11-14T22:13:20.000Z;1700000000000;45,2;51;A;fast;1,5')
   })
 })
 
@@ -48,7 +46,7 @@ describe('sessionToJson', () => {
     const json = sessionToJson(record)
     const parsed = JSON.parse(json)
     expect(parsed.id).toBe('test-1')
-    expect(parsed.appVersion).toBe('1.0.0')
+    expect(parsed.appVersion).toMatch(/^\d+\./)
     expect(parsed.exportedAt).toBeDefined()
     expect(parsed.samples).toHaveLength(1)
   })

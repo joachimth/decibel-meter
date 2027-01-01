@@ -1,18 +1,13 @@
 import { useMemo } from 'react'
 import type { MeterSettings } from '../types'
+import { fmt } from '../lib/i18n'
+import { levelColor } from '../lib/reference'
 
 interface GaugeProps {
   db: number
   max: number
   settings: MeterSettings
   isListening: boolean
-}
-
-function dbToColor(db: number): string {
-  if (db < 60) return '#22c55e'
-  if (db < 80) return '#eab308'
-  if (db < 100) return '#f97316'
-  return '#ef4444'
 }
 
 export function Gauge({ db, max, settings, isListening }: GaugeProps) {
@@ -49,6 +44,9 @@ export function Gauge({ db, max, settings, isListening }: GaugeProps) {
     return { x: 150 + radius * Math.cos(rad), y: 150 + radius * Math.sin(rad) }
   }
 
+  const maxInner = polarToCartesian(maxAngle, 125)
+  const maxOuter = polarToCartesian(maxAngle, 137)
+
   const describeArc = (startAngle: number, endAngle: number, radius: number) => {
     const start = polarToCartesian(startAngle, radius)
     const end = polarToCartesian(endAngle, radius)
@@ -56,8 +54,8 @@ export function Gauge({ db, max, settings, isListening }: GaugeProps) {
     return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y}`
   }
 
-  const color = dbToColor(db === -Infinity ? minDisplay : db)
-  const displayDb = db === -Infinity ? '--' : db.toFixed(1)
+  const color = levelColor(db === -Infinity ? minDisplay : db)
+  const displayDb = fmt(db)
 
   // Arc segments for color zones
   const zones = [
@@ -69,7 +67,7 @@ export function Gauge({ db, max, settings, isListening }: GaugeProps) {
 
   return (
     <div className="relative flex flex-col items-center justify-center w-full">
-      <svg viewBox="10 8 280 240" className="w-full max-w-[340px] max-h-[300px] short:max-h-[calc(100dvh-9rem)]">
+      <svg role="img" aria-label={`${displayDb} dB(${settings.weighting})`} viewBox="10 8 280 240" className="w-full max-w-[340px] max-h-[300px] short:max-h-[calc(100dvh-12.25rem)]">
         {/* Background arc segments */}
         {zones.map((zone, i) => (
           <path
@@ -127,23 +125,16 @@ export function Gauge({ db, max, settings, isListening }: GaugeProps) {
         })}
 
         {/* Max marker */}
-        {isListening && max > -Infinity && (
-          <g>
-            {(() => {
-              const pos = polarToCartesian(maxAngle, 120)
-              return (
-                <line
-                  x1={pos.x}
-                  y1={pos.y}
-                  x2={pos.x}
-                  y2={pos.y - 8}
-                  stroke="#ef4444"
-                  strokeWidth={3}
-                  strokeLinecap="round"
-                />
-              )
-            })()}
-          </g>
+        {max > -Infinity && (
+          <line
+            x1={maxInner.x}
+            y1={maxInner.y}
+            x2={maxOuter.x}
+            y2={maxOuter.y}
+            stroke={levelColor(max)}
+            strokeWidth={3}
+            strokeLinecap="round"
+          />
         )}
 
         {/* Needle */}

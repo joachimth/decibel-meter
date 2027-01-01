@@ -5,6 +5,8 @@ export interface SavedSession extends SessionRecord {
   note: string
   elapsedMs: number // measured time; the samples cover at most the last hour
   alarmEvents: AlarmEvent[]
+  /** Stored by the app itself during a measurement, in case the phone closes it */
+  draft?: boolean
 }
 
 /** Everything but the samples, so the list loads fast with many long sessions. */
@@ -77,7 +79,7 @@ export function updateSession(id: string, changes: { name: string; note: string 
     const store = tx.objectStore(SUMMARIES)
     const req = store.get(id)
     req.onsuccess = () => {
-      if (req.result) store.put({ ...(req.result as SessionSummary), ...changes })
+      if (req.result) store.put({ ...(req.result as SessionSummary), ...changes, draft: false })
     }
   })
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../lib/i18n'
 
 interface SaveSessionFormProps {
   defaultName: string
@@ -30,7 +31,7 @@ export function SaveSessionForm({ defaultName, onSave }: SaveSessionFormProps) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 p-3 rounded-xl bg-meter-surface/50 border border-meter-border">
       <label className="text-xs text-slate-400 font-mono uppercase tracking-wider" htmlFor="session-name">
-        Save measurement
+        {t('Save measurement')}
       </label>
       <input
         id="session-name"
@@ -44,8 +45,8 @@ export function SaveSessionForm({ defaultName, onSave }: SaveSessionFormProps) {
         className={INPUT}
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Note (optional)"
-        aria-label="Note"
+        placeholder={t('Note (optional)')}
+        aria-label={t('Note')}
         maxLength={300}
       />
       <button
@@ -53,11 +54,11 @@ export function SaveSessionForm({ defaultName, onSave }: SaveSessionFormProps) {
         disabled={state === 'saving'}
         className="min-h-[44px] rounded-lg bg-meter-glow/20 text-meter-glow border border-meter-glow/40 text-sm font-mono font-bold disabled:opacity-50"
       >
-        {state === 'saving' ? 'Saving…' : 'Save'}
+        {state === 'saving' ? t('Saving…') : t('Save')}
       </button>
       {state === 'failed' && (
         <p role="alert" className="text-sm text-red-400">
-          Could not save. The browser may be out of space or in private mode. Export the measurement instead.
+          {t('Could not save. The browser may be out of space or in private mode. Export the measurement instead.')}
         </p>
       )}
     </form>

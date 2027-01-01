@@ -1,4 +1,6 @@
+import { memo } from 'react'
 import { Icon } from './Icon'
+import { t } from '../lib/i18n'
 import { REFERENCE_LEVELS } from '../lib/reference'
 
 interface ReferenceLevelsProps {
@@ -6,11 +8,12 @@ interface ReferenceLevelsProps {
   isListening: boolean
 }
 
-export function ReferenceLevels({ currentDb, isListening }: ReferenceLevelsProps) {
+/** currentDb is rounded by the caller, so the list is only redrawn when it changes. */
+export const ReferenceLevels = memo(function ReferenceLevels({ currentDb, isListening }: ReferenceLevelsProps) {
   return (
     <div className="flex flex-col gap-2 w-full max-w-md mx-auto pb-4">
       <div className="text-xs text-slate-400 font-mono uppercase tracking-wider mb-1">
-        Sound Level Reference
+        {t('What does the level compare to?')}
       </div>
       {REFERENCE_LEVELS.map((level) => {
         const isCurrent =
@@ -50,25 +53,25 @@ export function ReferenceLevels({ currentDb, isListening }: ReferenceLevelsProps
             </div>
             {/* Label + examples */}
             <div className="flex flex-col flex-1 min-w-0">
-              <div className={`text-sm font-medium ${isCurrent || isNearestBelow ? 'text-slate-200' : 'text-slate-500'}`}>
-                {level.label}
+              <div className={`text-sm font-medium ${isCurrent || isNearestBelow ? 'text-slate-200' : 'text-slate-400'}`}>
+                {t(level.label)}
               </div>
-              <div className="text-[11px] text-slate-500">{level.examples}</div>
+              <div className="text-[11px] text-slate-400">{t(level.examples)}</div>
             </div>
             {/* Current indicator */}
             {isCurrent && (
               <div className="flex items-center gap-1 text-[11px] text-meter-glow font-mono rec-pulse">
                 <span>●</span>
-                <span>NOW</span>
+                <span>{t('NOW')}</span>
               </div>
             )}
           </div>
         )
       })}
 
-      <div className="p-3 rounded-lg bg-red-500/5 border border-red-500/20 text-[11px] text-slate-500 leading-relaxed mt-2">
-        <span className="text-red-400 font-medium"><Icon name="warning" className="w-4 h-4 mr-1 -mt-0.5" />Hearing safety:</span> Prolonged exposure above 85 dB(A) can cause permanent hearing damage. Use hearing protection in noisy environments. OSHA limits: 8h at 90 dB, 2h at 100 dB, 15min at 115 dB.
+      <div className="p-3 rounded-lg bg-red-500/5 border border-red-500/20 text-[11px] text-slate-400 leading-relaxed mt-2">
+        <span className="text-red-400 font-medium"><Icon name="warning" className="w-4 h-4 mr-1 -mt-0.5" />{t('Hearing safety:')}</span> {t('85 dB(A) is safe for about 8 hours a day, 94 dB for 1 hour and 100 dB for 15 minutes.')}
       </div>
     </div>
   )
-}
+})

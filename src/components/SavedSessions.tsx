@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { HistorySample } from '../types'
-import { downloadFile, formatElapsed, formatTimestampForFile, samplesToCsv, sessionToJson } from '../lib/export'
+import { deliverFile, formatElapsed, formatTimestampForFile, samplesToCsv, sessionToJson } from '../lib/export'
 import { deleteSession, loadSamples, updateSession, type SessionSummary } from '../lib/sessions'
+import { fmt, isDanish, locale, t } from '../lib/i18n'
+import { shareReport } from '../lib/report'
 import { ComparisonGraph } from './ComparisonGraph'
 import { HistoryGraph } from './HistoryGraph'
 
@@ -10,8 +12,6 @@ const BUTTON =
   'min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-sm font-mono text-slate-300'
 const INPUT =
   'w-full min-h-[44px] px-3 rounded-lg bg-meter-surface border border-meter-border text-slate-200 text-base focus:border-meter-glow/40 outline-none'
-
-const fmt = (db: number) => (Number.isFinite(db) ? db.toFixed(1) : '--')
 
 interface SavedSessionsProps {
   sessions: SessionSummary[]
@@ -41,7 +41,7 @@ export function SavedSessions({ sessions, onChanged }: SavedSessionsProps) {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex min-h-[44px] items-center justify-between">
-        <h2 className="text-xs text-slate-400 font-mono uppercase tracking-wider">Saved measurements</h2>
+        <h2 className="text-xs text-slate-400 font-mono uppercase tracking-wider">{t('Saved measurements')}</h2>
         {(sessions.length > 1 || picked !== null) && (
           <button
             className={BUTTON}
@@ -50,13 +50,13 @@ export function SavedSessions({ sessions, onChanged }: SavedSessionsProps) {
               setPicked(picked === null ? [] : null)
             }}
           >
-            {picked === null ? 'Compare' : 'Done'}
+            {picked === null ? t('Compare') : t('Done')}
           </button>
         )}
       </div>
 
       {picked !== null && pair.length < 2 && (
-        <p className="text-sm text-slate-400">Choose two measurements to compare.</p>
+        <p className="text-sm text-slate-400">{t('Choose two measurements to compare.')}</p>
       )}
       {pair.length === 2 && <Comparison key={pair.map((s) => s.id).join()} a={pair[0]} b={pair[1]} />}
 
@@ -77,15 +77,15 @@ export function SavedSessions({ sessions, onChanged }: SavedSessionsProps) {
                 />
               )}
               <span className="flex-1 min-w-0">
-                <span className="block truncate text-base text-slate-200">{s.name}</span>
+                <span className="block truncate text-base text-slate-200">{s.draft ? t('Recovered measurement') : s.name}</span>
                 <span className="block truncate text-xs text-slate-400">
-                  {new Date(s.startTs).toLocaleDateString()} · {formatElapsed(s.elapsedMs)}
+                  {new Date(s.startTs).toLocaleDateString(locale())} · {formatElapsed(s.elapsedMs)}
                   {s.note && ` · ${s.note}`}
                 </span>
               </span>
               <span className="text-right font-mono tabular text-slate-200">
                 {fmt(s.avg)}
-                <span className="block text-[11px] text-slate-400">avg dB</span>
+                <span className="block text-[11px] text-slate-400">{t('avg')} dB({s.settings.weighting})</span>
               </span>
             </button>
             {openId === s.id && <Details key={s.id} session={s} onChanged={onChanged} />}
@@ -114,11 +114,11 @@ function useSamples(id: string): { samples: HistorySample[] | null; failed: bool
 
 function Details({ session, onChanged }: { session: SessionSummary; onChanged: () => Promise<void> }) {
   const { samples, failed } = useSamples(session.id)
-  const [name, setName] = useState(session.name)
+  const [name, setName] = useState(session.draft ? '' : session.name)
   const [note, setNote] = useState(session.note)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState(false)
-  const edited = name.trim() !== session.name || note.trim() !== session.note
+  const edited = name.trim() !== (session.draft ? '' : session.name) || note.trim() !== session.note
 
   const run = async (work: Promise<void>) => {
     setError(false)
@@ -133,8 +133,8 @@ function Details({ session, onChanged }: { session: SessionSummary; onChanged: (
   const exportAs = (type: 'csv' | 'json') => {
     if (!samples) return
     const file = `decibel_${formatTimestampForFile(session.startTs)}.${type}`
-    if (type === 'csv') downloadFile(samplesToCsv(samples, session.settings), file, 'text/csv')
-    else downloadFile(sessionToJson({ ...session, samples }), file, 'application/json')
+    if (type === 'csv') void deliverFile(samplesToCsv(samples, session.settings, isDanish()), file, 'text/csv')
+    else void deliverFile(sessionToJson({ ...session, samples }), file, 'application/json')
   }
 
   const { minDisplay, maxDisplay, weighting } = session.settings
@@ -145,6 +145,7 @@ function Details({ session, onChanged }: { session: SessionSummary; onChanged: (
         {samples && (
           <HistoryGraph
             history={samples}
+            avg={session.avg}
             isListening={false}
             minDisplay={minDisplay}
             maxDisplay={maxDisplay}
@@ -153,15 +154,16 @@ function Details({ session, onChanged }: { session: SessionSummary; onChanged: (
         )}
       </div>
       <p className="text-sm text-slate-300 tabular">
-        Min {fmt(session.min)} · Avg {fmt(session.avg)} · Max {fmt(session.max)} dB ({weighting})
+        {t('Min')} {fmt(session.min)} · {t('avg')} {fmt(session.avg)} · {t('max {db}', { db: fmt(session.max) })} dB({weighting})
+        {session.stats && ` · L10 ${fmt(session.stats.l10)} · L90 ${fmt(session.stats.l90)} · LCpeak ${fmt(session.peak)}`}
         {session.alarmEvents.length > 0 &&
-          ` · alarm limit exceeded ${session.alarmEvents.length}×`}
+          ` · ${t('alarm limit exceeded {n}×', { n: session.alarmEvents.length })}`}
       </p>
-      <input className={INPUT} aria-label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <input className={INPUT} aria-label={t('Name')} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
       <input
         className={INPUT}
-        aria-label="Note"
-        placeholder="Note (optional)"
+        aria-label={t('Note')}
+        placeholder={t('Note (optional)')}
         value={note}
         maxLength={300}
         onChange={(e) => setNote(e.target.value)}
@@ -172,24 +174,27 @@ function Details({ session, onChanged }: { session: SessionSummary; onChanged: (
           disabled={!name.trim()}
           onClick={() => void run(updateSession(session.id, { name: name.trim(), note: note.trim() }))}
         >
-          Save changes
+          {t('Save changes')}
         </button>
       )}
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex-1 text-sm text-slate-300">Delete this measurement?</span>
+          <span className="flex-1 text-sm text-slate-300">{t('Delete this measurement?')}</span>
           <button className={BUTTON} onClick={() => setConfirming(false)}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             className="min-h-[44px] px-3 rounded-lg bg-red-500/20 border border-red-500/40 text-sm font-mono text-red-400"
             onClick={() => void run(deleteSession(session.id))}
           >
-            Delete
+            {t('Delete')}
           </button>
         </div>
       ) : (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button className={BUTTON} disabled={!samples} onClick={() => samples && void shareReport({ ...session, samples })}>
+            {t('Report')}
+          </button>
           <button className={BUTTON} disabled={!samples} onClick={() => exportAs('csv')}>
             CSV
           </button>
@@ -197,13 +202,13 @@ function Details({ session, onChanged }: { session: SessionSummary; onChanged: (
             JSON
           </button>
           <button className={`${BUTTON} ml-auto`} onClick={() => setConfirming(true)}>
-            Delete…
+            {t('Delete…')}
           </button>
         </div>
       )}
       {(error || failed) && (
         <p role="alert" className="text-sm text-red-400">
-          {failed ? 'Could not load this measurement.' : 'Could not store the change. Try again.'}
+          {failed ? t('Could not load this measurement.') : t('Could not store the change. Try again.')}
         </p>
       )}
     </div>
@@ -215,9 +220,9 @@ function Comparison({ a, b }: { a: SessionSummary; b: SessionSummary }) {
   const sb = useSamples(b.id)
   const pair = [a, b]
   const rows = [
-    { label: 'Average', values: [a.avg, b.avg] },
-    { label: 'Min', values: [a.min, b.min] },
-    { label: 'Max', values: [a.max, b.max] },
+    { label: t('Average'), values: [a.avg, b.avg] },
+    { label: t('Min'), values: [a.min, b.min] },
+    { label: t('Max'), values: [a.max, b.max] },
   ]
   const different =
     a.settings.weighting !== b.settings.weighting ||
@@ -235,7 +240,7 @@ function Comparison({ a, b }: { a: SessionSummary; b: SessionSummary }) {
       )}
       {(sa.failed || sb.failed) && (
         <p role="alert" className="text-sm text-red-400">
-          Could not load the graph.
+          {t('Could not load the graph.')}
         </p>
       )}
       <table className="w-full table-fixed text-sm text-slate-300 tabular">
@@ -247,7 +252,7 @@ function Comparison({ a, b }: { a: SessionSummary; b: SessionSummary }) {
                 {s.name}
               </th>
             ))}
-            <th className="w-20 text-right font-medium">Change</th>
+            <th className="w-20 text-right font-medium">{t('Change')}</th>
           </tr>
         </thead>
         <tbody>
@@ -257,7 +262,7 @@ function Comparison({ a, b }: { a: SessionSummary; b: SessionSummary }) {
               <td className="px-1 text-right">{fmt(x)}</td>
               <td className="px-1 text-right">{fmt(y)}</td>
               <td className="text-right">
-                {Number.isFinite(y - x) ? `${y > x ? '+' : ''}${(y - x).toFixed(1)} dB` : '--'}
+                {Number.isFinite(y - x) ? `${y > x ? '+' : ''}${fmt(y - x)} dB` : '--'}
               </td>
             </tr>
           ))}
@@ -265,7 +270,7 @@ function Comparison({ a, b }: { a: SessionSummary; b: SessionSummary }) {
       </table>
       {different && (
         <p className="text-sm text-amber-400">
-          These were measured with different weighting, response time or calibration, so the numbers are not directly comparable.
+          {t('These were measured with different weighting, response time or calibration, so the numbers are not directly comparable.')}
         </p>
       )}
     </div>

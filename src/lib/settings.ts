@@ -1,16 +1,24 @@
 import type { MeterSettings } from '../types'
+import { DOSE_STANDARDS } from './reference'
 
 export const DEFAULT_SETTINGS: MeterSettings = {
+  language: 'auto',
   weighting: 'A',
   responseTime: 'fast',
   calibrationOffset: 0,
+  calibratedMic: '',
+  micId: '',
   minDisplay: 20,
   maxDisplay: 120,
   dynamicRange: 80,
+  doseStandard: 'EU',
   alarmEnabled: false,
   alarmThreshold: 85,
   alarmHoldSec: 3,
 }
+
+/** Limits for the calibration offset (dB, both ways). */
+export const CALIBRATION_MAX = 40
 
 /** Limits for the noise alarm. */
 export const ALARM_MIN = 30
@@ -45,12 +53,16 @@ export function sanitizeSettings(stored: unknown): MeterSettings {
   return {
     ...d,
     ...s,
+    language: s.language && ['auto', 'da', 'en'].includes(s.language) ? s.language : d.language,
+    doseStandard: DOSE_STANDARDS.some((x) => x.id === s.doseStandard) ? s.doseStandard! : d.doseStandard,
     weighting: s.weighting && ['A', 'C', 'Z'].includes(s.weighting) ? s.weighting : d.weighting,
     responseTime:
       s.responseTime && ['slow', 'fast', 'impulse'].includes(s.responseTime)
         ? s.responseTime
         : d.responseTime,
-    calibrationOffset: num(s.calibrationOffset, d.calibrationOffset, -20, 20),
+    calibrationOffset: num(s.calibrationOffset, d.calibrationOffset, -CALIBRATION_MAX, CALIBRATION_MAX),
+    calibratedMic: typeof s.calibratedMic === 'string' ? s.calibratedMic : d.calibratedMic,
+    micId: typeof s.micId === 'string' ? s.micId : d.micId,
     minDisplay,
     maxDisplay,
     dynamicRange: num(s.dynamicRange, d.dynamicRange, 40, 120),

@@ -1,5 +1,6 @@
 import type { Tab } from '../types'
 import { Icon, type IconName } from './Icon'
+import { t } from '../lib/i18n'
 
 interface TabBarProps {
   active: Tab
@@ -30,11 +31,11 @@ export function TabBar({ active, onChange, isListening }: TabBarProps) {
             onClick={() => onChange(tab.id)}
             aria-current={isActive ? 'page' : undefined}
             className={`flex flex-col items-center justify-center py-2 px-0.5 flex-1 min-w-0 transition-colors min-h-[44px] short:flex-row short:gap-2 short:py-0 ${
-              isActive ? 'text-meter-glow' : 'text-slate-500'
+              isActive ? 'text-meter-glow' : 'text-slate-400'
             }`}
           >
             <Icon name={tab.icon} className={`w-5 h-5 ${isActive && isListening ? 'rec-pulse' : ''}`} />
-            <span className="text-[10px] font-mono mt-0.5 uppercase tracking-wide short:mt-0">{tab.label}</span>
+            <span className="text-[10px] font-mono mt-0.5 uppercase tracking-wide short:mt-0">{t(tab.label)}</span>
           </button>
         )
       })}
