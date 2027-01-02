@@ -30,13 +30,36 @@ export class SpectrumAnalyser {
   private short = new PowerSpectrum(SHORT_FFT)
   private stale = true
 
+  private heard = 0
+  private weights = new Map<string, Float64Array>()
+
   constructor(private readonly sampleRate: number) {}
+
+  /** False until the buffer holds enough sound for a true result. */
+  get ready(): boolean {
+    return this.heard >= LONG_FFT
+  }
+
+  /** Weighting of every bin as a power factor. Worked out once. */
+  private binWeights(weighting: Weighting, size: number): Float64Array {
+    const key = `${weighting}${size}`
+    let factors = this.weights.get(key)
+    if (!factors) {
+      const weightDb = getWeightingFunc(weighting)
+      factors = Float64Array.from({ length: size / 2 }, (_, b) =>
+        b === 0 ? 0 : Math.pow(10, weightDb((b * this.sampleRate) / size) / 10),
+      )
+      this.weights.set(key, factors)
+    }
+    return factors
+  }
 
   push(samples: Float32Array): void {
     for (let i = 0; i < samples.length; i++) {
       this.ring[this.pos] = samples[i]
       this.pos = (this.pos + 1) % LONG_FFT
     }
+    this.heard += samples.length
     this.stale = true
   }
 
@@ -54,17 +77,17 @@ export class SpectrumAnalyser {
    */
   bands(weighting: Weighting, offsetDb: number): Float32Array {
     this.update()
-    const weightDb = getWeightingFunc(weighting)
     const out = new Float32Array(SPECTRUM_BANDS)
     for (let i = 0; i < SPECTRUM_BANDS; i++) {
       const { bins, size } = i < SPLIT_BAND ? this.long : this.short
       const width = this.sampleRate / size
+      const weight = this.binWeights(weighting, size)
       const lo = bandEdge(i) / width
       const hi = bandEdge(i + 1) / width
       let power = 0
       for (let b = Math.max(1, Math.round(lo)); b <= Math.min(bins.length - 1, Math.round(hi)); b++) {
         const share = Math.min(hi, b + 0.5) - Math.max(lo, b - 0.5)
-        if (share > 0) power += share * bins[b] * Math.pow(10, weightDb(b * width) / 10)
+        if (share > 0) power += share * bins[b] * weight[b]
       }
       out[i] = power > 0 ? 10 * Math.log10(power) + offsetDb : -Infinity
     }
@@ -76,8 +99,8 @@ export class SpectrumAnalyser {
     this.update()
     const { bins, size } = this.long
     const width = this.sampleRate / size
-    const weightDb = getWeightingFunc(weighting)
-    const weighted = (b: number) => bins[b] * Math.pow(10, weightDb(b * width) / 10)
+    const weight = this.binWeights(weighting, size)
+    const weighted = (b: number) => bins[b] * weight[b]
     const last = Math.min(bins.length - 3, Math.floor(20000 / width))
     let best = 0
     let bestPower = 0
@@ -106,6 +129,45 @@ export class SpectrumAnalyser {
     let power = 0
     for (let b = best - 2; b <= best + 2; b++) power += weighted(b)
     return { freq: (best + shift) * width, db: 10 * Math.log10(power) + offsetDb }
+  }
+}
+
+/** Average level of each band over a whole measurement, in all weightings. */
+export class AverageSpectrum {
+  private sums: Record<Weighting, Float64Array> = AverageSpectrum.empty()
+  private count = 0
+  private waiting = 0
+
+  private static empty() {
+    return {
+      A: new Float64Array(SPECTRUM_BANDS),
+      C: new Float64Array(SPECTRUM_BANDS),
+      Z: new Float64Array(SPECTRUM_BANDS),
+    }
+  }
+
+  /** Call after every chunk of sound. Blocks overlap by half, so all sound counts about equally. */
+  add(analyser: SpectrumAnalyser, newSamples: number): void {
+    this.waiting += newSamples
+    if (!analyser.ready || this.waiting < LONG_FFT / 2) return
+    this.waiting = 0
+    this.count++
+    for (const w of ['A', 'C', 'Z'] as const) {
+      analyser.bands(w, 0).forEach((db, i) => {
+        this.sums[w][i] += Math.pow(10, db / 10)
+      })
+    }
+  }
+
+  reset(): void {
+    this.sums = AverageSpectrum.empty()
+    this.count = this.waiting = 0
+  }
+
+  /** Level per band in dB, or null before there is a result. */
+  levels(weighting: Weighting, offsetDb: number): number[] | null {
+    if (this.count === 0) return null
+    return Array.from(this.sums[weighting], (p) => (p > 0 ? 10 * Math.log10(p / this.count) + offsetDb : -Infinity))
   }
 }
 

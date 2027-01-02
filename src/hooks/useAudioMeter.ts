@@ -1,7 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react'
 import type { MeterSettings, MeterStats, HistorySample } from '../types'
 import { LevelEngine } from '../lib/engine'
-import { SpectrumAnalyser } from '../lib/spectrum'
+import { AverageSpectrum, SpectrumAnalyser } from '../lib/spectrum'
 import { AlarmTracker, type AlarmConfig, type AlarmEvent } from '../lib/alarm'
 import { DOSE_STANDARDS } from '../lib/reference'
 import { t } from '../lib/i18n'
@@ -88,6 +88,21 @@ function describeError(err: unknown): string {
   return t('The microphone could not be started. Close other apps that use it, or update the browser.')
 }
 
+/** How well the microphone and the graph keep up. Shown under troubleshooting. */
+const newHealth = () => ({
+  startedAt: 0,
+  sampleRate: 0,
+  samples: 0,
+  chunks: 0,
+  longestGapMs: 0,
+  interruptions: 0,
+  graphFrames: 0,
+  graphEmpty: 0,
+  graphStartedAt: 0,
+  graphLastAt: 0,
+})
+export type Health = ReturnType<typeof newHealth> & { now: number; state: string }
+
 export type SampleListener = (samples: Float32Array, sampleRate: number) => void
 
 export function useAudioMeter(settings: MeterSettings) {
@@ -110,8 +125,11 @@ export function useAudioMeter(settings: MeterSettings) {
   const startingRef = useRef(false)
   const [engine] = useState(() => new LevelEngine())
   const spectrumRef = useRef<SpectrumAnalyser | null>(null)
+  const [average] = useState(() => new AverageSpectrum())
+  const healthRef = useRef(newHealth())
   const listenersRef = useRef(new Set<SampleListener>())
   const lastChunkRef = useRef(0)
+  const lostRef = useRef(false)
   const lastLevelRef = useRef(0)
   const lastStatsRef = useRef(0)
   const lastHistoryRef = useRef(0)
@@ -151,9 +169,16 @@ export function useAudioMeter(settings: MeterSettings) {
     (samples: Float32Array, sampleRate: number) => {
       const now = performance.now()
       const wallNow = Date.now()
+      const health = healthRef.current
+      if (health.chunks > 0) health.longestGapMs = Math.max(health.longestGapMs, now - lastChunkRef.current)
+      health.chunks++
+      health.samples += samples.length
       lastChunkRef.current = now
       engine.push(samples, wallNow)
-      spectrumRef.current?.push(samples)
+      if (spectrumRef.current) {
+        spectrumRef.current.push(samples)
+        if (engine.hasSignal) average.add(spectrumRef.current, samples.length)
+      }
       listenersRef.current.forEach((listener) => listener(samples, sampleRate))
 
       const s = settingsRef.current
@@ -172,7 +197,7 @@ export function useAudioMeter(settings: MeterSettings) {
       // A long log takes longer to draw and moves less on the screen
       if (now - lastHistoryRef.current >= (engine.logLength > 2000 ? 2000 : 500)) publishHistory()
     },
-    [engine, publishStats, publishHistory],
+    [average, engine, publishStats, publishHistory],
   )
 
   /** Release the microphone. The measurement stays available. */
@@ -271,6 +296,7 @@ export function useAudioMeter(settings: MeterSettings) {
       engine.connect(sampleRate)
       spectrumRef.current = new SpectrumAnalyser(sampleRate)
       lastChunkRef.current = performance.now()
+      healthRef.current = { ...newHealth(), startedAt: performance.now(), sampleRate }
       graphRef.current = { stream, ctx: audioCtx }
       startingRef.current = false
       setHasSignal(true)
@@ -291,7 +317,12 @@ export function useAudioMeter(settings: MeterSettings) {
   useEffect(() => {
     if (!isListening) return
     const timer = setInterval(() => {
-      if (performance.now() - lastChunkRef.current < SIGNAL_LOST_MS) return
+      if (performance.now() - lastChunkRef.current < SIGNAL_LOST_MS) {
+        lostRef.current = false
+        return
+      }
+      if (!lostRef.current) healthRef.current.interruptions++
+      lostRef.current = true
       engine.interrupt()
       setCurrentDb(-Infinity)
       setHasSignal(false)
@@ -304,22 +335,42 @@ export function useAudioMeter(settings: MeterSettings) {
 
   const reset = useCallback(() => {
     engine.reset()
+    average.reset()
     alarmRef.current.reset()
     setAlarmActive(false)
     setAlarmEvents([])
     setHistory([])
     setStats(EMPTY_STATS)
     setElapsedMs(0)
-  }, [engine])
+  }, [average, engine])
 
   /** What the spectrum view needs right now, or null when no sound comes in. */
   const getSpectrum = useCallback(() => {
     const analyser = spectrumRef.current
-    if (!analyser || performance.now() - lastChunkRef.current > SPECTRUM_LOST_MS) return null
+    const now = performance.now()
+    const empty = !analyser || now - lastChunkRef.current > SPECTRUM_LOST_MS
+    const health = healthRef.current
+    // A new visit to the graph starts a new count, or time on other tabs would look like a slow graph
+    if (now - health.graphLastAt > 1000) Object.assign(health, { graphFrames: 0, graphEmpty: 0, graphStartedAt: now })
+    health.graphLastAt = now
+    health.graphFrames++
+    if (empty) health.graphEmpty++
+    if (empty) return null
     const s = settingsRef.current
     const offset = DBFS_REFERENCE + s.calibrationOffset
     return { bands: analyser.bands(s.weighting, offset), tone: () => analyser.tone(s.weighting, offset) }
   }, [])
+
+  /** Average level per band of the whole measurement, or null before there is one. */
+  const getAverageSpectrum = useCallback(() => {
+    const s = settingsRef.current
+    return average.levels(s.weighting, DBFS_REFERENCE + s.calibrationOffset)
+  }, [average])
+
+  const getHealth = useCallback(
+    (): Health => ({ ...healthRef.current, now: performance.now(), state: graphRef.current?.ctx.state ?? 'stopped' }),
+    [],
+  )
 
   /** Uncalibrated sound energy since the start in the selected weighting. */
   const getEnergy = useCallback(() => engine.energy(settingsRef.current.weighting), [engine])
@@ -361,6 +412,8 @@ export function useAudioMeter(settings: MeterSettings) {
     reset,
     listen,
     getSpectrum,
+    getAverageSpectrum,
+    getHealth,
     getEnergy,
   }
 }

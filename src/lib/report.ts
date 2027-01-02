@@ -1,22 +1,33 @@
 import type { SavedSession } from './sessions'
-import { deliverFile, formatElapsed, formatTimestampForFile } from './export'
+import { deliverFile, formatElapsed, formatLength, formatTimestampForFile } from './export'
 import { fmt, locale, t } from './i18n'
+import { byPeriod, findEvents, PERIOD_LABELS } from './analysis'
 import { toSeries } from './series'
 
 const W = 1080
 const H = 1350
+const LINE = 44
+const MAX_LINES = 6
 const M = 72
 const FONT = 'system-ui, -apple-system, sans-serif'
 
 export type ReportData = Pick<
   SavedSession,
-  'name' | 'note' | 'startTs' | 'endTs' | 'elapsedMs' | 'samples' | 'min' | 'max' | 'avg' | 'peak' | 'stats' | 'settings'
+  'name' | 'note' | 'startTs' | 'endTs' | 'elapsedMs' | 'samples' | 'min' | 'max' | 'avg' | 'peak' | 'stats' | 'settings' | 'markers'
 >
 
 /** One picture with the result, easy to send to a landlord, a neighbour or a boss. */
 export function drawReport(canvas: HTMLCanvasElement, s: ReportData): void {
+  const loudest = findEvents(s.samples)
+    .sort((a, b) => b.max - a.max)
+    .slice(0, MAX_LINES)
+    .sort((a, b) => a.start - b.start)
+  const notes = (s.markers ?? []).filter((m) => m.text).slice(0, MAX_LINES)
+  const periods = byPeriod(s.samples)
+  const sections = [loudest.length, notes.length, periods.length > 1 ? periods.length : 0].filter((n) => n > 0)
+  const extra = sections.reduce((sum, n) => sum + n * LINE + 90, 0)
   canvas.width = W
-  canvas.height = H
+  canvas.height = H + extra
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('No canvas')
   const text = (str: string, x: number, y: number, size: number, color: string, weight = 400, maxWidth = W - M - x) => {
@@ -29,7 +40,7 @@ export function drawReport(canvas: HTMLCanvasElement, s: ReportData): void {
   const w = s.settings.weighting
 
   ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, W, H)
+  ctx.fillRect(0, 0, W, H + extra)
   text(s.name, M, 120, 52, ink, 700)
   const time = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const date = new Date(s.startTs).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
@@ -80,18 +91,48 @@ export function drawReport(canvas: HTMLCanvasElement, s: ReportData): void {
   text(time(s.endTs), gx + gw, gy + gh + 40, 26, grey, 400, 300)
   ctx.textAlign = 'left'
 
+  let top = 1180
+  const section = (title: string, lines: [string, string][]) => {
+    if (lines.length === 0) return
+    text(title, M, top, 30, ink, 700)
+    lines.forEach(([left, right], i) => {
+      text(left, M, top + (i + 1) * LINE, 28, ink, 400, 260)
+      text(right, M + 280, top + (i + 1) * LINE, 28, grey)
+    })
+    top += lines.length * LINE + 90
+  }
+  const clock = (ms: number) =>
+    new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  section(
+    t('Sounds that stood out'),
+    loudest.map((e) => [
+      clock(e.start),
+      `${t('max {db}', { db: fmt(e.max) })} dB · ${formatLength(e.end - e.start)}`,
+    ]),
+  )
+  section(t('Notes'), notes.map((m) => [clock(m.t), m.text]))
+  if (periods.length > 1) {
+    section(
+      t('Through the day'),
+      periods.map((p) => [
+        t(PERIOD_LABELS[p.name]),
+        t('Average {avg} · max {max} · background {bg} dB', { avg: fmt(p.avg), max: fmt(p.max), bg: fmt(p.background) }),
+      ]),
+    )
+  }
+
   const { calibrationOffset: offset, responseTime } = s.settings
   text(
     `${t('Weighting {w}', { w })} · ${t('response {r}', { r: t(responseTime) })} · ${
       offset === 0 ? t('not calibrated') : t('calibrated {db} dB', { db: `${offset > 0 ? '+' : ''}${fmt(offset)}` })
     }`,
     M,
-    1190,
+    1190 + extra,
     28,
     ink,
   )
-  text(t('Measured with a phone or computer, not an approved sound level meter.'), M, 1234, 28, grey)
-  text(t('The result is a guide and can be several dB off.'), M, 1272, 28, grey)
+  text(t('Measured with a phone or computer, not an approved sound level meter.'), M, 1234 + extra, 28, grey)
+  text(t('The result is a guide and can be several dB off.'), M, 1272 + extra, 28, grey)
 }
 
 export async function shareReport(s: ReportData): Promise<void> {

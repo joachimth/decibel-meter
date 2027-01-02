@@ -9,7 +9,8 @@ import { SaveSessionForm } from './components/SaveSessionForm'
 import { SavedSessions } from './components/SavedSessions'
 import { Gauge } from './components/Gauge'
 import { Spectrum } from './components/Spectrum'
-import { HistoryGraph } from './components/HistoryGraph'
+import { BandGraph } from './components/BandGraph'
+import { LevelAnalysis } from './components/LevelAnalysis'
 import { StatsBar } from './components/StatsBar'
 import { ConfirmButton } from './components/ConfirmButton'
 import { Dosimeter } from './components/Dosimeter'
@@ -26,10 +27,11 @@ import {
   formatElapsed,
   formatTimestampForFile,
 } from './lib/export'
+import type { Marker } from './lib/analysis'
 import { isDanish, locale, setLanguage, t } from './lib/i18n'
 import { levelColor } from './lib/reference'
 import { shareReport } from './lib/report'
-import { deleteSession, listSessions, saveSession, type SavedSession, type SessionSummary } from './lib/sessions'
+import { deleteSession, listSessions, saveSession, updateSession, type SavedSession, type SessionSummary } from './lib/sessions'
 import { DEFAULT_SETTINGS, sanitizeSettings } from './lib/settings'
 
 const DRAFT_AFTER_MS = 60_000 // shorter measurements are quick to repeat
@@ -64,6 +66,8 @@ export default function App() {
     mics,
     listen,
     getSpectrum,
+    getAverageSpectrum,
+    getHealth,
     getEnergy,
   } = meter
   const reverb = useReverb({ isListening, start, listen })
@@ -72,6 +76,9 @@ export default function App() {
   const [sessions, setSessions] = useState<SessionSummary[]>([])
   const [browsingSaved, setBrowsingSaved] = useState(false)
   const [savedUpTo, setSavedUpTo] = useState<number | null>(null) // last sample of the saved measurement
+
+  const [markers, setMarkers] = useState<Marker[]>([])
+  const savedId = useRef<string | null>(null)
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -105,6 +112,8 @@ export default function App() {
     peak: stats.peak,
     stats,
     alarmEvents,
+    markers,
+    spectrum: getAverageSpectrum() ?? undefined,
     settings,
   })
 
@@ -129,7 +138,9 @@ export default function App() {
 
   const handleSave = async (name: string, note: string) => {
     if (lastSampleT === null) return
-    await saveSession({ ...currentSession(), name, note })
+    const session = { ...currentSession(), name, note }
+    await saveSession(session)
+    savedId.current = session.id
     sessionId.current = undefined // measuring on and saving again makes a second one
     setSavedUpTo(lastSampleT)
     // Ask the browser not to clear the saved measurements to free space
@@ -140,8 +151,19 @@ export default function App() {
   const handleReset = () => {
     if (sessionId.current) void deleteSession(sessionId.current).catch(() => {})
     sessionId.current = undefined
+    savedId.current = null
+    setMarkers([])
     reset()
   }
+
+  const handleMarkers = (next: Marker[]) => {
+    setMarkers(next)
+    // Notes are often written after saving
+    if (!unsaved && savedId.current) {
+      void updateSession(savedId.current, { markers: next }).then(refreshSessions, () => {})
+    }
+  }
+  const addMarker = () => setMarkers([...markers, { t: Date.now(), text: '' }])
 
   const handleMic = (micId: string) => {
     setSettings({ ...settings, micId })
@@ -183,6 +205,19 @@ export default function App() {
       </div>
     )
   }
+
+  const averageSpectrum = tab === 'history' ? getAverageSpectrum() : null
+  const markButton = isListening && (
+    <button
+      onClick={addMarker}
+      className="flex w-full min-h-[44px] items-center justify-between px-3 rounded-lg bg-meter-surface border border-meter-border text-sm text-slate-300"
+    >
+      <span className="flex items-center gap-2">
+        <Icon name="mark" className="w-4 h-4 text-amber-400" /> {t('Mark this moment')}
+      </span>
+      {markers.length > 0 && <span className="text-amber-400">{t('{n} marked', { n: markers.length })}</span>}
+    </button>
+  )
 
   return (
     <div className="h-[100dvh] overflow-hidden bg-meter-bg flex flex-col">
@@ -273,6 +308,7 @@ export default function App() {
             </div>
             <div className="flex flex-col gap-3 min-w-0">
               <StatsBar stats={stats} weighting={settings.weighting} responseTime={settings.responseTime} />
+              {markButton}
               <button
                 onClick={() => setTab('settings')}
                 className="flex min-h-[44px] items-center justify-between px-3 rounded-lg bg-meter-surface border border-meter-border text-sm text-slate-400"
@@ -329,32 +365,26 @@ export default function App() {
 
         {tab === 'history' && (
           <div className="flex flex-col fade-in w-full max-w-2xl mx-auto">
-            <div className="h-[45dvh] min-h-[200px] rounded-xl bg-meter-surface/30 border border-meter-border p-2">
-              <HistoryGraph
-                history={history}
-                avg={stats.avg}
-                isListening={isListening}
-                minDisplay={settings.minDisplay}
-                maxDisplay={settings.maxDisplay}
-                alarmEvents={alarmEvents}
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400">
-              <span className="flex items-center gap-1">
-                <span className="w-3 h-0.5 bg-cyan-400" /> {t('Level')}
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-3 h-2 bg-cyan-400/30" /> {t('Up to max')}
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-3 border-t border-dashed border-slate-200" /> {t('Average')}
-              </span>
-              {alarmEvents.length > 0 && (
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 bg-red-500/40" /> {t('Alarm')}
-                </span>
-              )}
-            </div>
+            <LevelAnalysis
+              samples={history}
+              avg={stats.avg}
+              isListening={isListening}
+              minDisplay={settings.minDisplay}
+              maxDisplay={settings.maxDisplay}
+              alarmEvents={alarmEvents}
+              markers={markers}
+              onMarkers={handleMarkers}
+              graphClass="h-[45dvh] min-h-[200px] rounded-xl bg-meter-surface/30 border border-meter-border p-2"
+            />
+            {markButton && <div className="mt-3">{markButton}</div>}
+            {averageSpectrum && (
+              <section className="mt-4">
+                <h3 className="text-sm font-medium text-slate-300">
+                  {t('Average spectrum')}, dB({settings.weighting})
+                </h3>
+                <BandGraph series={[{ levels: averageSpectrum, color: '#00e5ff' }]} />
+              </section>
+            )}
             {history.length > 1 && (
               <div className="flex justify-center gap-2 mt-3">
                 {[
@@ -398,6 +428,7 @@ export default function App() {
               onMic={handleMic}
               start={start}
               getEnergy={getEnergy}
+              getHealth={getHealth}
             />
           </div>
         )}

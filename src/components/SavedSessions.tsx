@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HistorySample } from '../types'
 import { deliverFile, formatElapsed, formatTimestampForFile, samplesToCsv, sessionToJson } from '../lib/export'
 import { deleteSession, loadSamples, updateSession, type SessionSummary } from '../lib/sessions'
 import { fmt, isDanish, locale, t } from '../lib/i18n'
 import { shareReport } from '../lib/report'
+import { createBackup, restoreBackup } from '../lib/backup'
+import { BAND_LABELS } from '../lib/spectrum'
+import { BandGraph } from './BandGraph'
 import { ComparisonGraph } from './ComparisonGraph'
-import { HistoryGraph } from './HistoryGraph'
+import { LevelAnalysis } from './LevelAnalysis'
 
 const COLORS = ['#00e5ff', '#f59e0b']
 const BUTTON =
@@ -22,7 +25,7 @@ export function SavedSessions({ sessions, onChanged }: SavedSessionsProps) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [picked, setPicked] = useState<string[] | null>(null) // null when not comparing
 
-  if (sessions.length === 0) return null
+  if (sessions.length === 0) return <Backup sessions={sessions} onChanged={onChanged} />
 
   const pair = (picked ?? [])
     .map((id) => sessions.find((s) => s.id === id))
@@ -92,7 +95,59 @@ export function SavedSessions({ sessions, onChanged }: SavedSessionsProps) {
           </div>
         )
       })}
+      <Backup sessions={sessions} onChanged={onChanged} />
     </section>
+  )
+}
+
+/** Move the measurements to another phone, or keep them safe. */
+function Backup({ sessions, onChanged }: SavedSessionsProps) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const save = async () => {
+    try {
+      const text = await createBackup(sessions)
+      await deliverFile(text, `decibel_backup_${formatTimestampForFile(Date.now())}.json`, 'application/json')
+      setMessage(null)
+    } catch {
+      setMessage(t('Could not make the backup.'))
+    }
+  }
+  const restore = async (file: File) => {
+    try {
+      const added = await restoreBackup(await file.text(), sessions)
+      await onChanged()
+      setMessage(added === 0 ? t('All of them are here already.') : t('Added {n} measurements.', { n: added }))
+    } catch {
+      setMessage(t('That file is not a backup from this app.'))
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 mt-2">
+      {sessions.length > 0 && (
+        <button className={BUTTON} onClick={() => void save()}>
+          {t('Back up all')}
+        </button>
+      )}
+      <button className={BUTTON} onClick={() => fileRef.current?.click()}>
+        {t('Restore backup')}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        aria-label={t('Restore backup')}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void restore(file)
+        }}
+      />
+      {message && <p role="status" className="w-full text-sm text-slate-300">{message}</p>}
+    </div>
   )
 }
 
@@ -141,18 +196,27 @@ function Details({ session, onChanged }: { session: SessionSummary; onChanged: (
 
   return (
     <div className="flex flex-col gap-3 px-3 pb-3">
-      <div className="h-44">
-        {samples && (
-          <HistoryGraph
-            history={samples}
-            avg={session.avg}
-            isListening={false}
-            minDisplay={minDisplay}
-            maxDisplay={maxDisplay}
-            alarmEvents={session.alarmEvents}
-          />
-        )}
-      </div>
+      {samples ? (
+        <LevelAnalysis
+          samples={samples}
+          avg={session.avg}
+          isListening={false}
+          minDisplay={minDisplay}
+          maxDisplay={maxDisplay}
+          alarmEvents={session.alarmEvents}
+          markers={session.markers ?? []}
+          onMarkers={(markers) => void run(updateSession(session.id, { markers }))}
+          graphClass="h-52"
+        />
+      ) : (
+        <div className="h-52" />
+      )}
+      {session.spectrum && (
+        <div>
+          <h3 className="text-sm font-medium text-slate-300">{t('Average spectrum')}</h3>
+          <BandGraph series={[{ levels: session.spectrum, color: COLORS[0] }]} />
+        </div>
+      )}
       <p className="text-sm text-slate-300 tabular">
         {t('Min')} {fmt(session.min)} · {t('avg')} {fmt(session.avg)} · {t('max {db}', { db: fmt(session.max) })} dB({weighting})
         {session.stats && ` · L10 ${fmt(session.stats.l10)} · L90 ${fmt(session.stats.l90)} · LCpeak ${fmt(session.peak)}`}
@@ -268,11 +332,41 @@ function Comparison({ a, b }: { a: SessionSummary; b: SessionSummary }) {
           ))}
         </tbody>
       </table>
+      {a.spectrum && b.spectrum && (
+        <div>
+          <h3 className="text-sm font-medium text-slate-300">{t('Average spectrum')}</h3>
+          <BandGraph series={[a.spectrum, b.spectrum].map((levels, i) => ({ levels, color: COLORS[i] }))} />
+          <BiggestChange a={a.spectrum} b={b.spectrum} />
+        </div>
+      )}
       {different && (
         <p className="text-sm text-amber-400">
           {t('These were measured with different weighting, response time or calibration, so the numbers are not directly comparable.')}
         </p>
       )}
     </div>
+  )
+}
+
+/** Says in words where the two measurements differ most. Only among bands loud enough to matter. */
+function BiggestChange({ a, b }: { a: number[]; b: number[] }) {
+  const loudest = Math.max(...a, ...b)
+  let band = -1
+  let change = 0
+  a.forEach((x, i) => {
+    const diff = b[i] - x
+    if (Math.max(x, b[i]) > loudest - 30 && Number.isFinite(diff) && Math.abs(diff) > Math.abs(change)) {
+      band = i
+      change = diff
+    }
+  })
+  if (band < 0 || Math.abs(change) < 1) return null
+  return (
+    <p className="mt-1 text-sm text-slate-300">
+      {t(change < 0 ? 'Biggest change: {db} dB lower around {hz} Hz' : 'Biggest change: {db} dB higher around {hz} Hz', {
+        db: fmt(Math.abs(change)),
+        hz: BAND_LABELS[band],
+      })}
+    </p>
   )
 }

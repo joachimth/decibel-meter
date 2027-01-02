@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { PERIOD_LABELS } from '../lib/analysis'
 import { da } from '../lib/da'
 import { fmt, setLanguage, t } from '../lib/i18n'
 import { REFERENCE_LEVELS } from '../lib/reference'
@@ -17,7 +18,8 @@ describe('Danish', () => {
   }
   for (const l of REFERENCE_LEVELS) used.add(l.label).add(l.examples)
   for (const rt60 of [0.2, 0.5, 0.8, 1.5, 3]) used.add(describeReverb(rt60))
-  for (const word of ['Meter', 'Spectrum', 'Dose', 'Reverb', 'History', 'Settings', 'fast', 'slow', 'impulse']) used.add(word)
+  for (const label of Object.values(PERIOD_LABELS)) used.add(label)
+  for (const word of ['Biggest change: {db} dB lower around {hz} Hz', 'Biggest change: {db} dB higher around {hz} Hz', 'Meter', 'Spectrum', 'Dose', 'Reverb', 'History', 'Settings', 'fast', 'slow', 'impulse']) used.add(word)
   for (const text of ['Quiet please', 'Listening to the background noise', 'Clap now', 'One hard clap, then stay quiet', 'Stay quiet', 'Recording how the sound dies out']) used.add(text)
 
   it('has a translation for every text', () => {

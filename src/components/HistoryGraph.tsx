@@ -1,10 +1,12 @@
-import { memo, useMemo, useState, type PointerEvent } from 'react'
+import { memo, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { HistorySample } from '../types'
 import type { AlarmEvent } from '../lib/alarm'
+import type { Marker, Range } from '../lib/analysis'
 import { toSeries } from '../lib/series'
 import { fmt, locale, t } from '../lib/i18n'
 
 const POINTS = 400
+const DRAG_PX = 12 // less is a tap
 
 interface HistoryGraphProps {
   history: HistorySample[]
@@ -13,8 +15,12 @@ interface HistoryGraphProps {
   minDisplay: number
   maxDisplay: number
   alarmEvents?: AlarmEvent[]
+  markers?: Marker[]
+  selection: Range | null
+  onSelect: (range: Range | null) => void
 }
 
+/** Drag sideways to select a stretch, tap to read one moment. */
 export const HistoryGraph = memo(function HistoryGraph({
   history,
   avg,
@@ -22,18 +28,23 @@ export const HistoryGraph = memo(function HistoryGraph({
   minDisplay,
   maxDisplay,
   alarmEvents = [],
+  markers = [],
+  selection,
+  onSelect,
 }: HistoryGraphProps) {
   const [hoverX, setHoverX] = useState<number | null>(null) // 0..1
+  const drag = useRef<{ x: number; t: number; moved: boolean } | null>(null)
 
   const tStart = history[0]?.t ?? 0
   const tEnd = history[history.length - 1]?.t ?? 0
   const span = Math.max(1, tEnd - tStart)
+  const x = (ms: number) => Math.max(0, Math.min(100, ((ms - tStart) / span) * 100))
   const y = (db: number) =>
     100 - ((Math.max(minDisplay, Math.min(maxDisplay, db)) - minDisplay) / (maxDisplay - minDisplay)) * 100
 
   const { points, line, band } = useMemo(() => {
     const series = toSeries(history, POINTS)
-    const at = (p: { t: number }, db: number) => `${(((p.t - tStart) / span) * 100).toFixed(2)} ${y(db).toFixed(2)}`
+    const at = (p: { t: number }, db: number) => `${x(p.t).toFixed(2)} ${y(db).toFixed(2)}`
     return {
       points: series.flat(),
       line: series.map((s) => `M${s.map((p) => at(p, p.db)).join('L')}`).join(''),
@@ -44,13 +55,6 @@ export const HistoryGraph = memo(function HistoryGraph({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [history, minDisplay, maxDisplay])
-
-  const alarmBands = alarmEvents
-    .filter((e) => e.end >= tStart)
-    .map((e) => {
-      const x = (Math.max(0, e.start - tStart) / span) * 100
-      return { key: e.start, x, width: Math.max(0.5, Math.min(100, ((e.end - tStart) / span) * 100) - x) }
-    })
 
   const clock = (ms: number) =>
     new Date(ms).toLocaleTimeString(locale(), {
@@ -65,9 +69,29 @@ export const HistoryGraph = memo(function HistoryGraph({
       ? null
       : points.reduce((a, b) => (Math.abs(b.t - hoverT) < Math.abs(a.t - hoverT) ? b : a))
 
-  const onPointer = (e: PointerEvent<HTMLDivElement>) => {
+  const locate = (e: PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
-    setHoverX(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)))
+    return Math.max(0, Math.min(1, (e.clientX - box.left) / box.width))
+  }
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    drag.current = { x: e.clientX, t: tStart + locate(e) * span, moved: false }
+    setHoverX(locate(e))
+  }
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (d && (d.moved || Math.abs(e.clientX - d.x) > DRAG_PX)) {
+      d.moved = true
+      const at = tStart + locate(e) * span
+      setHoverX(null)
+      onSelect({ from: Math.min(d.t, at), to: Math.max(d.t, at) })
+    } else {
+      setHoverX(locate(e))
+    }
+  }
+  const onUp = () => {
+    if (drag.current && !drag.current.moved && selection) onSelect(null)
+    drag.current = null
   }
 
   if (history.length < 2) {
@@ -80,10 +104,12 @@ export const HistoryGraph = memo(function HistoryGraph({
 
   return (
     <div className="flex flex-col w-full h-full">
-      <div className="h-5 ml-9 text-[11px] font-mono tabular text-slate-300 text-right">
+      <div className="h-5 ml-9 text-[11px] font-mono tabular text-slate-300 text-right whitespace-nowrap">
         {hover
           ? `${clock(hover.t)} · ${fmt(hover.db)} dB · ${t('max {db}', { db: fmt(hover.max) })}`
-          : t('Touch the graph to read it')}
+          : selection
+            ? ''
+            : t('Tap to read, drag to select')}
       </div>
       <div className="flex flex-1 min-h-0">
         <div className="flex flex-col justify-between w-9 text-[11px] text-slate-400 font-mono text-right pr-1">
@@ -92,10 +118,13 @@ export const HistoryGraph = memo(function HistoryGraph({
           ))}
         </div>
         <div
+          data-level-graph
           className="relative flex-1 border-l border-slate-800 bg-black/20"
           style={{ touchAction: 'pan-y' }}
-          onPointerDown={onPointer}
-          onPointerMove={onPointer}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={() => (drag.current = null)}
           onPointerLeave={() => setHoverX(null)}
         >
           <svg
@@ -105,9 +134,11 @@ export const HistoryGraph = memo(function HistoryGraph({
             role="img"
             aria-label={t('Level over time')}
           >
-            {alarmBands.map((b) => (
-              <rect key={b.key} data-alarm-band x={b.x} y="0" width={b.width} height="100" fill="#ef4444" opacity="0.25" />
-            ))}
+            {alarmEvents
+              .filter((e) => e.end >= tStart && e.start <= tEnd)
+              .map((e) => (
+                <rect key={e.start} data-alarm-band x={x(e.start)} y="0" width={Math.max(0.5, x(e.end) - x(e.start))} height="100" fill="#ef4444" opacity="0.25" />
+              ))}
             {[25, 50, 75].map((v) => (
               <line key={v} x1="0" y1={v} x2="100" y2={v} stroke="#1e2530" vectorEffect="non-scaling-stroke" />
             ))}
@@ -116,15 +147,16 @@ export const HistoryGraph = memo(function HistoryGraph({
             {avg > -Infinity && (
               <line x1="0" y1={y(avg)} x2="100" y2={y(avg)} stroke="#e2e8f0" strokeDasharray="4 4" opacity="0.6" vectorEffect="non-scaling-stroke" />
             )}
+            {selection && selection.to >= tStart && selection.from <= tEnd && (
+              <rect data-selection x={x(selection.from)} y="0" width={Math.max(0.5, x(selection.to) - x(selection.from))} height="100" fill="#e2e8f0" opacity="0.18" />
+            )}
+            {markers
+              .filter((m) => m.t >= tStart && m.t <= tEnd)
+              .map((m) => (
+                <line key={m.t} data-marker x1={x(m.t)} x2={x(m.t)} y1="0" y2="100" stroke="#f59e0b" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+              ))}
             {hover && (
-              <line
-                x1={((hover.t - tStart) / span) * 100}
-                x2={((hover.t - tStart) / span) * 100}
-                y1="0"
-                y2="100"
-                stroke="#94a3b8"
-                vectorEffect="non-scaling-stroke"
-              />
+              <line x1={x(hover.t)} x2={x(hover.t)} y1="0" y2="100" stroke="#94a3b8" vectorEffect="non-scaling-stroke" />
             )}
           </svg>
         </div>

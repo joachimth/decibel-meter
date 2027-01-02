@@ -12,6 +12,11 @@ A professional, open-source decibel meter web app. Real-time sound pressure leve
 - **Spectrum**: third-octave bands 20 Hz - 20 kHz with peak marks, exact frequency of the clearest tone, and a view over time
 - **Noise dose**: EU/Denmark (2003/10/EC), NIOSH and OSHA, with 8-hour projection and time left
 - **Level graph** of the whole measurement, however long, with a readout where you touch it
+- **Noise diary**: finds the sounds that stand out from the background, with time, length and level
+- **Select and zoom**: drag on the graph for the figures of just that stretch
+- **Marks with notes** while measuring, and day, evening, night and hourly figures
+- **Average spectrum** per measurement, also when comparing before and after
+- **Backup** of all measurements to a file, and back
 - **Calibration helper**: compare with a real meter for 10 seconds and type its reading. Warns when another microphone is used
 - **Overload and signal warnings**: says so when the microphone clips, is processed by the device, or goes silent
 - **Reverberation time (RT60)**: clap or pop a balloon, results in six octave bands with averaging
@@ -67,6 +72,8 @@ src/
     db.ts               Exact A/C/Z curves, used for the spectrum
     fft.ts              Power spectrum
     spectrum.ts         Third-octave bands, tone finder, meter ballistics
+    analysis.ts         Noise events, periods and figures for a selection
+    backup.ts           All measurements to and from one file
     series.ts           Reduces long measurements for drawing
     report.ts           Report picture
     i18n.ts, da.ts      Language and Danish texts

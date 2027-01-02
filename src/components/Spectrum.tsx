@@ -25,6 +25,7 @@ const AXIS = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map((f) =>
   label: f >= 1000 ? `${f / 1000}k` : `${Math.floor(f)}`,
 }))
 
+const MIN_FRAME_MS = 24
 const ROWS_PER_S = 20
 const TONE_INTERVAL_MS = 250
 
@@ -85,14 +86,13 @@ export function Spectrum({ getSpectrum, dynamicRange, hasSignal, isListening }: 
     let shown: Float32Array | null = null
     let peaks: BandPeaks | null = null
     let scale: SpectrumScale | null = null
-    let skipped = true
 
     const frame = () => {
       raf = requestAnimationFrame(frame)
-      // 30 frames a second look smooth and save half the battery
-      skipped = !skipped
-      if (!skipped) return
       const now = performance.now()
+      // About 30 frames a second look smooth and save battery. Goes by time, not by
+      // skipping frames: phones in low power mode only draw 30 to begin with
+      if (now - last < MIN_FRAME_MS) return
       const dt = (now - last) / 1000
       last = now
       const spectrum = getSpectrum()
