@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  AverageSpectrum,
   BAND_LABELS,
   bandEdge,
   holdPeaks,
@@ -69,6 +70,20 @@ describe('SpectrumAnalyser', () => {
   it('reports no tone in noise or silence', () => {
     expect(hear(1000, 0, 48000, 0.1).tone('A', 115)).toBeNull()
     expect(hear(1000, 0, 48000).tone('A', 115)).toBeNull()
+  })
+})
+
+describe('AverageSpectrum', () => {
+  it('averages by energy over the whole measurement', () => {
+    const average = new AverageSpectrum()
+    expect(average.levels('Z', 115)).toBeNull()
+    const loud = hear(1000, 0.1, 48000)
+    const quiet = hear(1000, 0.001, 48000)
+    for (let i = 0; i < 10; i++) average.add(i < 5 ? loud : quiet, 8192)
+    const levels = average.levels('Z', 115)!
+    expect(levels[BAND_LABELS.indexOf(1000)]).toBeCloseTo(92 - 3, 1)
+    average.reset()
+    expect(average.levels('Z', 115)).toBeNull()
   })
 })
 

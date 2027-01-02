@@ -1,6 +1,6 @@
 {
   "name": "decibel-meter",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Professional decibel meter web app with real-time SPL measurement, spectrum analyzer, dosimeter, and data export. Works on iPhone, iPad, and desktop.",
   "type": "module",
   "scripts": {

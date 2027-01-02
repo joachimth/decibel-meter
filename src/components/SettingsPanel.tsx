@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { Language, MeterSettings, Weighting, ResponseTime } from '../types'
-import type { MicInfo } from '../hooks/useAudioMeter'
+import type { Health, MicInfo } from '../hooks/useAudioMeter'
 import { fmt, locale, t } from '../lib/i18n'
 import { Calibrator } from './Calibrator'
 import { ConfirmButton } from './ConfirmButton'
+import { Troubleshooting } from './Troubleshooting'
 import {
   ALARM_HOLD_MAX,
   ALARM_HOLD_MIN,
@@ -25,6 +26,7 @@ interface SettingsPanelProps {
   onMic: (id: string) => void
   start: () => Promise<boolean>
   getEnergy: () => { seconds: number; energy: number }
+  getHealth: () => Health
 }
 
 interface NumberFieldProps {
@@ -83,6 +85,7 @@ export function SettingsPanel({
   onMic,
   start,
   getEnergy,
+  getHealth,
 }: SettingsPanelProps) {
   const update = <K extends keyof MeterSettings>(key: K, value: MeterSettings[K]) => {
     onChange({ ...settings, [key]: value })
@@ -319,6 +322,8 @@ export function SettingsPanel({
       >
         {t('Reset settings and calibration')}
       </ConfirmButton>
+
+      <Troubleshooting getHealth={getHealth} mic={mic} />
 
       <div className="text-[13px] text-slate-400 leading-relaxed">
         <h2 className={`${HEADING} mb-1`}>{t('How accurate is it?')}</h2>

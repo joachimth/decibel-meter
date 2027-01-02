@@ -8,6 +8,7 @@ const PATHS = {
   history: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
+  mark: 'M6 21V4h11l-3 4 3 4H6',
   reset: 'M5 12a7 7 0 1 0 2.5-5.4M5 4v4h4',
   warning: 'M12 4 2.5 20h19L12 4ZM12 10v4M12 17v.01',
   chevron: 'M6 9l6 6 6-6',

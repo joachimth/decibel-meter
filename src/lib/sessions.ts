@@ -1,10 +1,14 @@
 import type { HistorySample, SessionRecord } from '../types'
 import type { AlarmEvent } from './alarm'
+import type { Marker } from './analysis'
 
 export interface SavedSession extends SessionRecord {
   note: string
   elapsedMs: number // measured time; the samples cover at most the last hour
   alarmEvents: AlarmEvent[]
+  markers?: Marker[]
+  /** Average level of each third-octave band, in the weighting of the settings */
+  spectrum?: number[]
   /** Stored by the app itself during a measurement, in case the phone closes it */
   draft?: boolean
 }
@@ -74,12 +78,12 @@ export function loadSamples(id: string): Promise<HistorySample[]> {
   })
 }
 
-export function updateSession(id: string, changes: { name: string; note: string }): Promise<void> {
+export function updateSession(id: string, changes: { name?: string; note?: string; markers?: Marker[] }): Promise<void> {
   return transact<void>('readwrite', (tx) => {
     const store = tx.objectStore(SUMMARIES)
     const req = store.get(id)
     req.onsuccess = () => {
-      if (req.result) store.put({ ...(req.result as SessionSummary), ...changes, draft: false })
+      if (req.result) store.put({ ...(req.result as SessionSummary), ...changes, ...(changes.name ? { draft: false } : {}) })
     }
   })
 }
